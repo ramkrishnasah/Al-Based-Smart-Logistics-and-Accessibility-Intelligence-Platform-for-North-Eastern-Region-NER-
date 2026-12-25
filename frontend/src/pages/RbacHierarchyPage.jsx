@@ -4,20 +4,19 @@ import {
   ArrowRight,
   Cpu,
   HelpCircle,
-  Layers,
   Map as MapIcon,
   ShieldCheck,
-  Sparkles,
   Target,
+  Users,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
-const TIER_GROUPS = [
-  { key: 'Tier 0', title: 'Tier 0 — System Governance', color: '#6366f1', desc: 'Platform-wide configuration, security, RBAC & audit control' },
-  { key: 'Tier 1', title: 'Tier 1 — Governance, Planning & Crisis Response', color: '#0284c7', desc: 'Regional monitoring, accessibility planning & emergency command' },
-  { key: 'Tier 2', title: 'Tier 2 — Logistics & Warehouse Operations', color: '#0f766e', desc: 'Freight dispatch, fleet tracking, routing & inventory depots' },
-  { key: 'Tier 3', title: 'Tier 3 — Field Execution & Public Access', color: '#d97706', desc: 'Driver delivery execution, GPS pings & citizen services' },
+const ROLE_GROUPS = [
+  { key: 'Tier 0', title: 'Administration', note: 'Manages accounts, settings, and platform health.' },
+  { key: 'Tier 1', title: 'Government & Planning', note: 'Monitors roads, plans upgrades, and handles emergencies.' },
+  { key: 'Tier 2', title: 'Daily Operations', note: 'Runs shipments, fleet routes, and warehouse stock.' },
+  { key: 'Tier 3', title: 'Field & Public Users', note: 'Drivers on the road and citizens checking routes.' },
 ];
 
 export default function RbacHierarchyPage() {
@@ -125,72 +124,89 @@ export default function RbacHierarchyPage() {
         </div>
       </div>
 
-      {/* Tiered Role Hierarchy */}
+      {/* Clean, Simple User Roles & Access List */}
       <div className="card">
         <div className="card-header">
           <div>
-            <div className="card-title"><Layers size={16} color="#0f766e" /> 3.1 Layered Role Hierarchy (Click Any Role to Enter Dashboard)</div>
-            <div className="card-sub">Currently viewing as: <strong>{user ? `${user.name} (${roleMeta[user.role]?.short || user.role})` : 'Guest'}</strong></div>
+            <div className="card-title"><Users size={16} color="#0f766e" /> User Roles &amp; Portal Access</div>
+            <div className="card-sub">
+              Pick a role below to open its dashboard. Signed in as:{' '}
+              <strong>{user ? `${user.name} (${roleMeta[user.role]?.short || user.role})` : 'Guest'}</strong>
+            </div>
           </div>
         </div>
-        <div className="card-pad grid" style={{ gap: 14 }}>
-          {TIER_GROUPS.map((tier) => {
-            const tierRoles = roleKeys.filter((k) => roleMeta[k]?.tier === tier.key);
+
+        <div className="card-pad" style={{ padding: '8px 20px 18px' }}>
+          {ROLE_GROUPS.map((group, gIdx) => {
+            const groupRoles = roleKeys.filter((k) => roleMeta[k]?.tier === group.key);
             return (
               <div
-                key={tier.key}
+                key={group.key}
                 style={{
-                  border: '1px solid #e2e8f0',
-                  borderLeft: `4px solid ${tier.color}`,
-                  borderRadius: 11,
-                  padding: '13px 15px',
-                  background: '#fff',
+                  paddingTop: gIdx === 0 ? 10 : 18,
+                  paddingBottom: 14,
+                  borderBottom: gIdx < ROLE_GROUPS.length - 1 ? '1px solid #eceff3' : 'none',
                 }}
               >
-                <div className="flex justify-between items-center flex-wrap gap-2" style={{ marginBottom: 10 }}>
-                  <div>
-                    <strong style={{ fontSize: 14, color: '#0f172a' }}>{tier.title}</strong>
-                    <div className="text-xs muted">{tier.desc}</div>
-                  </div>
-                  <span className="badge badge-slate">{tierRoles.length} {tierRoles.length === 1 ? 'Role' : 'Roles'}</span>
+                <div className="flex justify-between items-baseline flex-wrap gap-2" style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#18212f' }}>{group.title}</div>
+                  <div className="text-xs muted">{group.note}</div>
                 </div>
-                <div className="grid grid-3" style={{ gap: 10 }}>
-                  {tierRoles.map((rk) => {
+
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {groupRoles.map((rk) => {
                     const m = roleMeta[rk];
                     const isCurrent = user?.role === rk;
                     return (
                       <div
                         key={rk}
                         style={{
-                          padding: 12,
-                          borderRadius: 10,
-                          border: `1px solid ${isCurrent ? m.color : '#e2e8f0'}`,
-                          background: isCurrent ? '#f0fdfa' : '#f8fafc',
                           display: 'flex',
-                          flexDirection: 'column',
+                          alignItems: 'center',
                           justifyContent: 'space-between',
-                          gap: 8,
+                          flexWrap: 'wrap',
+                          gap: 12,
+                          padding: '10px 14px',
+                          borderRadius: 10,
+                          border: `1px solid ${isCurrent ? '#0f766e' : '#e4e7ec'}`,
+                          background: isCurrent ? '#f0fdfa' : '#ffffff',
                         }}
                       >
-                        <div>
-                          <div className="flex justify-between items-center gap-2">
-                            <span className="flex items-center gap-2" style={{ fontWeight: 700, fontSize: 13 }}>
-                              <span className="legend-dot" style={{ background: m.color }} />
+                        <div className="flex items-center gap-3" style={{ flex: 1, minWidth: 220 }}>
+                          <span
+                            style={{
+                              width: 9,
+                              height: 9,
+                              borderRadius: '50%',
+                              background: m.color || '#64748b',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div>
+                            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#18212f' }}>
                               {m.label}
-                            </span>
-                            {isCurrent && <span className="badge badge-teal">Active</span>}
+                              {isCurrent && (
+                                <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, color: '#0f766e' }}>
+                                  (Current)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs muted" style={{ marginTop: 1 }}>{m.desc}</div>
                           </div>
-                          <div className="text-xs muted" style={{ marginTop: 4 }}>{m.desc}</div>
                         </div>
-                        <div className="flex justify-between items-center gap-2" style={{ marginTop: 4 }}>
-                          <span className="text-xs muted">{userCounts[rk] || 0} account(s)</span>
+
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs muted" style={{ whiteSpace: 'nowrap' }}>
+                            {userCounts[rk] || 0} user{(userCounts[rk] || 0) === 1 ? '' : 's'}
+                          </span>
                           <button
+                            type="button"
                             className={`btn btn-sm ${isCurrent ? 'btn-primary' : 'btn-outline'}`}
                             disabled={switchingRole === rk}
                             onClick={() => (isCurrent ? navigate(m.homeRoute || '/') : switchToRole(rk))}
                           >
-                            <Sparkles size={12} />
-                            {switchingRole === rk ? 'Switching…' : isCurrent ? 'Open Home' : 'Try Role'}
+                            {switchingRole === rk ? 'Opening…' : isCurrent ? 'Open Dashboard' : 'Open'}
+                            <ArrowRight size={13} />
                           </button>
                         </div>
                       </div>
@@ -201,33 +217,34 @@ export default function RbacHierarchyPage() {
             );
           })}
 
-          {/* Service Actors */}
-          <div className="grid grid-2" style={{ gap: 12 }}>
-            {serviceActors.map((svc, idx) => (
-              <div
-                key={svc.id}
-                style={{
-                  border: '1px dashed #94a3b8',
-                  borderRadius: 11,
-                  padding: '12px 15px',
-                  background: '#f8fafc',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 11,
-                }}
-              >
-                <div className="kpi-icon" style={{ background: idx === 0 ? '#ede9fe' : '#e0f2fe', color: idx === 0 ? '#7c3aed' : '#0284c7', flexShrink: 0 }}>
-                  {idx === 0 ? <Cpu size={18} /> : <MapIcon size={18} />}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div className="flex justify-between items-center gap-2">
-                    <strong style={{ fontSize: 13.5 }}>{svc.name}</strong>
-                    <span className="badge badge-green">Online</span>
-                  </div>
-                  <div className="text-xs muted" style={{ marginTop: 3 }}>{svc.desc}</div>
-                </div>
-              </div>
-            ))}
+          {/* Simple Background Services Note */}
+          <div
+            style={{
+              marginTop: 10,
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: '#f6f7f9',
+              border: '1px solid #e4e7ec',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+              fontSize: 12.5,
+              color: '#475569',
+            }}
+          >
+            <span>
+              <strong>Background Services:</strong>{' '}
+              {serviceActors.map((svc, idx) => (
+                <span key={svc.id}>
+                  {idx > 0 && ' · '}
+                  {idx === 0 ? <Cpu size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} /> : <MapIcon size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />}
+                  {svc.name}
+                </span>
+              ))}
+            </span>
+            <span className="text-xs" style={{ color: '#059669', fontWeight: 600 }}>● Running</span>
           </div>
         </div>
       </div>
