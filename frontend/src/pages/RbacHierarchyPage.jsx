@@ -3,15 +3,20 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
+  Check,
   Compass,
   Cpu,
+  Download,
   HelpCircle,
+  Lock,
   Map as MapIcon,
   Route,
+  Search,
   ShieldCheck,
   Siren,
   Target,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -66,15 +71,86 @@ const ROLE_GROUPS = [
   { key: 'Tier 3', title: 'Field & Public Users', note: 'Drivers on the road and citizens checking routes.' },
 ];
 
+const PERM_FLAGS = [
+  { code: 'C', label: 'Create' },
+  { code: 'R', label: 'Read' },
+  { code: 'U', label: 'Update' },
+  { code: 'D', label: 'Delete' },
+  { code: 'V', label: 'Verify' },
+  { code: 'E', label: 'Export' },
+];
+
+const MODULE_AREA = {
+  'Users & Roles': 'Governance',
+  'System Health & Audit': 'Governance',
+  'GIS Map & Road Network': 'GIS & Routes',
+  'AI Route Optimization': 'GIS & Routes',
+  'Shipments & Orders': 'Operations',
+  'Fleet & Live GPS': 'Operations',
+  'Warehouses & Inventory': 'Operations',
+  'Disaster Risk AI': 'Safety',
+  'Road Blockage Reports': 'Safety',
+  'Emergency Operations': 'Safety',
+  'Accessibility Scoring': 'Planning',
+  'Citizen Services & AI Chat': 'Public',
+};
+
+const ACCESS_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'full', label: 'Full' },
+  { key: 'approve', label: 'Verify' },
+  { key: 'edit', label: 'Edit' },
+  { key: 'export', label: 'Export' },
+  { key: 'view', label: 'View' },
+  { key: 'own', label: 'Own Scope' },
+  { key: 'none', label: 'No Access' },
+];
+
+function classifyPerm(code) {
+  if (!code || code === '—') return { tier: 'none', label: '—' };
+  const isScoped = code.includes('*');
+  if (isScoped) return { tier: 'own', label: 'Own' };
+  if (code.includes('V')) return { tier: 'approve', label: code.includes('D') ? 'Full + Verify' : 'Verify' };
+  if (code.includes('D')) return { tier: 'full', label: 'Full' };
+  if (code.includes('C') || code.includes('U')) return { tier: 'edit', label: 'Edit' };
+  if (code.includes('E')) return { tier: 'export', label: 'Export' };
+  if (code.includes('R')) return { tier: 'view', label: 'View' };
+  return { tier: 'view', label: code };
+}
+
+function describePerm(code) {
+  if (!code || code === '—') return 'No access granted to this module (least-privilege restriction).';
+  const actions = PERM_FLAGS.filter((f) => code.includes(f.code)).map((f) => f.label.toLowerCase());
+  const scopeText = code.includes('*') ? ' Restricted to own or assigned records only.' : '';
+  return `Can ${actions.join(', ')}.${scopeText}`;
+}
+
 export default function RbacHierarchyPage() {
   const { user, login, demoAccounts } = useAuth();
   const navigate = useNavigate();
   const [rbac, setRbac] = useState(null);
+  const [syncedAt, setSyncedAt] = useState('');
   const [switchingRole, setSwitchingRole] = useState('');
+  const [matrixMode, setMatrixMode] = useState('labels');
+  const [moduleQuery, setModuleQuery] = useState('');
+  const [accessFilter, setAccessFilter] = useState('all');
+  const [focusRole, setFocusRole] = useState('');
+  const [selectedCell, setSelectedCell] = useState(null);
 
   useEffect(() => {
-    api.getRbac().then(setRbac).catch(console.error);
+    api.getRbac()
+      .then((data) => {
+        setRbac(data);
+        setSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      })
+      .catch(console.error);
   }, []);
+
+  useEffect(() => {
+    if (user?.role && !focusRole) {
+      setFocusRole(user.role);
+    }
+  }, [user?.role, focusRole]);
 
   async function switchToRole(roleKey) {
     const acc = demoAccounts.find((a) => a.role === roleKey);
@@ -94,6 +170,60 @@ export default function RbacHierarchyPage() {
   }
 
   const { roleKeys, roleMeta, permissionMatrix, objectives, keyQuestions, serviceActors, userCounts } = rbac;
+
+  const activeRoleKey = focusRole || user?.role || roleKeys[0];
+  const totalRules = permissionMatrix.length * roleKeys.length;
+  let verifyRules = 0;
+  let scopedRules = 0;
+  let deniedRules = 0;
+  const roleCoverage = roleKeys.reduce((acc, rk) => {
+    let allowed = 0;
+    permissionMatrix.forEach((row) => {
+      const code = row.perms[rk] || '—';
+      if (code === '—') {
+        deniedRules += 1;
+      } else {
+        allowed += 1;
+        if (code.includes('V')) verifyRules += 1;
+        if (code.includes('*')) scopedRules += 1;
+      }
+    });
+    acc[rk] = allowed;
+    return acc;
+  }, {});
+
+  const qNorm = moduleQuery.trim().toLowerCase();
+  const filteredMatrix = permissionMatrix.filter((row) => {
+    const area = (MODULE_AREA[row.module] || '').toLowerCase();
+    const matchesSearch = !qNorm || row.module.toLowerCase().includes(qNorm) || area.includes(qNorm);
+    if (!matchesSearch) return false;
+    if (accessFilter === 'all') return true;
+    const targetCode = row.perms[activeRoleKey] || '—';
+    const info = classifyPerm(targetCode);
+    if (accessFilter === 'approve') return targetCode.includes('V');
+    if (accessFilter === 'export') return targetCode.includes('E');
+    if (accessFilter === 'own') return targetCode.includes('*');
+    if (accessFilter === 'full') return info.tier === 'full' || targetCode.includes('D');
+    return info.tier === accessFilter;
+  });
+
+  function exportMatrixCsv() {
+    const header = ['Platform Module', 'Area', 'Route', ...roleKeys.map((rk) => roleMeta[rk]?.label || rk)];
+    const lines = permissionMatrix.map((row) => [
+      `"${row.module}"`,
+      `"${MODULE_AREA[row.module] || 'General'}"`,
+      `"${row.route}"`,
+      ...roleKeys.map((rk) => `"${row.perms[rk] || '—'}"`),
+    ].join(','));
+    const csv = [header.map((h) => `"${h}"`).join(','), ...lines].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ner-rbac-audit-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <>
@@ -313,68 +443,247 @@ export default function RbacHierarchyPage() {
         </div>
       </div>
 
-      {/* RBAC Permission Matrix */}
-      <div className="card">
+      {/* Access Control & Permission Matrix (2027 Governance Ready) */}
+      <div className="card pm-card">
         <div className="card-header">
           <div>
-            <div className="card-title"><ShieldCheck size={16} color="#6366f1" /> RBAC Permission Matrix</div>
-            <div className="card-sub">C = Create · R = Read · U = Update · D = Delete · V = Verify/Approve · E = Export · * = Own/Tracked scope only</div>
+            <div className="card-title"><ShieldCheck size={16} color="#0f766e" /> Access Control &amp; Permission Matrix</div>
+            <div className="card-sub">
+              Click any role column to focus or any cell to inspect exact permissions &amp; scope
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="pm-seg" role="group" aria-label="Matrix display mode">
+              <button
+                type="button"
+                className={matrixMode === 'labels' ? 'is-active' : ''}
+                onClick={() => setMatrixMode('labels')}
+              >
+                Plain Labels
+              </button>
+              <button
+                type="button"
+                className={matrixMode === 'codes' ? 'is-active' : ''}
+                onClick={() => setMatrixMode('codes')}
+              >
+                CRUD Codes
+              </button>
+            </div>
+            <button type="button" className="btn btn-outline btn-sm" onClick={exportMatrixCsv}>
+              <Download size={13} /> Export CSV
+            </button>
           </div>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
+
+        {/* Live Policy Summary */}
+        <div className="pm-summary-strip">
+          <div className="pm-stat">
+            <span className="pm-stat-label">Active Rules</span>
+            <strong>{totalRules}</strong>
+            <span className="pm-stat-sub">{permissionMatrix.length} modules × {roleKeys.length} roles</span>
+          </div>
+          <div className="pm-stat">
+            <span className="pm-stat-label">Approval Gates</span>
+            <strong style={{ color: '#3730a3' }}>{verifyRules}</strong>
+            <span className="pm-stat-sub">Require Verify (V) sign-off</span>
+          </div>
+          <div className="pm-stat">
+            <span className="pm-stat-label">Scoped Access (*)</span>
+            <strong style={{ color: '#92400e' }}>{scopedRules}</strong>
+            <span className="pm-stat-sub">Own or assigned records only</span>
+          </div>
+          <div className="pm-stat">
+            <span className="pm-stat-label">Denied Rules</span>
+            <strong style={{ color: '#475569' }}>{deniedRules}</strong>
+            <span className="pm-stat-sub">Zero-trust isolation</span>
+          </div>
+        </div>
+
+        {/* Interactive Toolbar */}
+        <div className="pm-toolbar">
+          <label className="pm-search">
+            <Search size={14} />
+            <input
+              type="text"
+              value={moduleQuery}
+              onChange={(e) => setModuleQuery(e.target.value)}
+              placeholder="Search module or area…"
+            />
+            {moduleQuery && (
+              <button type="button" className="pm-clear" onClick={() => setModuleQuery('')} aria-label="Clear search">
+                <X size={13} />
+              </button>
+            )}
+          </label>
+
+          <div className="pm-filters">
+            <span className="text-xs muted" style={{ whiteSpace: 'nowrap' }}>
+              Filter for <strong>{roleMeta[activeRoleKey]?.short || activeRoleKey}</strong>:
+            </span>
+            {ACCESS_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={`pm-pill ${accessFilter === f.key ? 'is-active' : ''}`}
+                onClick={() => setAccessFilter(f.key)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="table-wrap pm-table-wrap">
+          <table className="data-table pm-table">
             <thead>
               <tr>
-                <th>Platform Module</th>
-                {roleKeys.map((rk) => (
-                  <th
-                    key={rk}
-                    style={{
-                      textAlign: 'center',
-                      background: user?.role === rk ? '#ccfbf1' : undefined,
-                      color: user?.role === rk ? '#0f766e' : undefined,
-                    }}
-                  >
-                    {roleMeta[rk]?.short || rk}
-                  </th>
-                ))}
+                <th className="pm-sticky-col">Platform Module</th>
+                {roleKeys.map((rk) => {
+                  const isFocused = activeRoleKey === rk;
+                  const isSignedIn = user?.role === rk;
+                  const m = roleMeta[rk];
+                  return (
+                    <th
+                      key={rk}
+                      className={`pm-role-th ${isFocused ? 'is-focused' : ''}`}
+                      onClick={() => setFocusRole(rk)}
+                      title={`Click to highlight ${m?.label || rk}`}
+                    >
+                      <div className="pm-role-head">
+                        <span className="pm-role-dot" style={{ background: m?.color || '#64748b' }} />
+                        <span>{m?.short || rk}</span>
+                      </div>
+                      <div className="pm-role-meta">
+                        {isSignedIn ? 'You' : `${userCounts[rk] || 0} user${(userCounts[rk] || 0) === 1 ? '' : 's'}`}
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {permissionMatrix.map((row) => (
-                <tr key={row.module}>
-                  <td>
-                    <Link to={row.route} style={{ fontWeight: 600, color: '#0f172a' }}>
-                      {row.module}
-                    </Link>
+              {filteredMatrix.length === 0 ? (
+                <tr>
+                  <td colSpan={roleKeys.length + 1} style={{ textAlign: 'center', padding: '28px 16px', color: '#64748b' }}>
+                    No modules match your search or filter.{' '}
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ marginLeft: 8 }}
+                      onClick={() => { setModuleQuery(''); setAccessFilter('all'); }}
+                    >
+                      Reset Filters
+                    </button>
                   </td>
-                  {roleKeys.map((rk) => {
-                    const code = row.perms[rk] || '—';
-                    const isCurrent = user?.role === rk;
-                    return (
-                      <td
-                        key={rk}
-                        style={{
-                          textAlign: 'center',
-                          background: isCurrent ? '#f0fdfa' : undefined,
-                        }}
-                      >
-                        <span
-                          className={`mono text-xs ${code === '—' ? 'muted' : ''}`}
-                          style={{
-                            fontWeight: code === '—' ? 400 : 700,
-                            color: code === '—' ? '#94a3b8' : isCurrent ? '#0f766e' : '#0f172a',
-                          }}
-                        >
-                          {code}
-                        </span>
-                      </td>
-                    );
-                  })}
                 </tr>
-              ))}
+              ) : (
+                filteredMatrix.map((row) => (
+                  <tr key={row.module}>
+                    <td className="pm-sticky-col">
+                      <div className="pm-mod-cell">
+                        <Link to={row.route} className="pm-mod-link">{row.module}</Link>
+                        <span className="pm-area-tag">{MODULE_AREA[row.module] || 'Core'}</span>
+                      </div>
+                    </td>
+                    {roleKeys.map((rk) => {
+                      const code = row.perms[rk] || '—';
+                      const info = classifyPerm(code);
+                      const isFocused = activeRoleKey === rk;
+                      const isSelected = selectedCell?.module === row.module && selectedCell?.roleKey === rk;
+                      return (
+                        <td
+                          key={rk}
+                          className={`pm-td ${isFocused ? 'is-focused' : ''} ${isSelected ? 'is-selected' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className={`pm-badge pm-tier-${info.tier} ${matrixMode === 'codes' ? 'mono' : ''}`}
+                            title={`${roleMeta[rk]?.label || rk} on ${row.module}: ${code} — ${describePerm(code)}`}
+                            onClick={() => setSelectedCell(isSelected ? null : { module: row.module, route: row.route, roleKey: rk, code })}
+                          >
+                            {matrixMode === 'codes' ? code : info.label}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
             </tbody>
+            <tfoot>
+              <tr>
+                <td className="pm-sticky-col pm-tfoot-label">Accessible Modules</td>
+                {roleKeys.map((rk) => {
+                  const count = roleCoverage[rk] || 0;
+                  const pct = Math.round((count / permissionMatrix.length) * 100);
+                  const isFocused = activeRoleKey === rk;
+                  return (
+                    <td key={rk} className={`pm-tfoot-cell ${isFocused ? 'is-focused' : ''}`}>
+                      <strong>{count}/{permissionMatrix.length}</strong>
+                      <div className="pm-cov-track">
+                        <span style={{ width: `${pct}%`, background: roleMeta[rk]?.color || '#0f766e' }} />
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
           </table>
+        </div>
+
+        {/* Click-to-Inspect Permission Drawer */}
+        {selectedCell && (
+          <div className="pm-inspector">
+            <div className="pm-inspector-main">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="pm-role-dot" style={{ background: roleMeta[selectedCell.roleKey]?.color || '#64748b' }} />
+                <strong>{roleMeta[selectedCell.roleKey]?.label || selectedCell.roleKey}</strong>
+                <span className="muted">→</span>
+                <strong>{selectedCell.module}</strong>
+                <span className="pm-code-chip mono">{selectedCell.code}</span>
+                {selectedCell.code.includes('*') && (
+                  <span className="pm-scope-chip">Own / Assigned Scope</span>
+                )}
+              </div>
+              <p className="pm-inspector-desc">{describePerm(selectedCell.code)}</p>
+              <div className="pm-flag-row">
+                {PERM_FLAGS.map((f) => {
+                  const has = selectedCell.code.includes(f.code);
+                  return (
+                    <span key={f.code} className={`pm-flag ${has ? 'is-on' : 'is-off'}`}>
+                      {has ? <Check size={11} /> : <X size={11} />}
+                      {f.label}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link to={selectedCell.route} className="btn btn-primary btn-sm">
+                Open Module <ArrowRight size={13} />
+              </Link>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedCell(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Governance Footer */}
+        <div className="pm-footer">
+          <div className="pm-legend">
+            <span><strong>C</strong> Create</span>
+            <span><strong>R</strong> Read</span>
+            <span><strong>U</strong> Update</span>
+            <span><strong>D</strong> Delete</span>
+            <span><strong>V</strong> Verify</span>
+            <span><strong>E</strong> Export</span>
+            <span><strong>*</strong> Own scope</span>
+          </div>
+          <div className="pm-audit">
+            <Lock size={12} />
+            Least-privilege enforced · Synced {syncedAt || 'live'} from MongoDB
+          </div>
         </div>
       </div>
 
