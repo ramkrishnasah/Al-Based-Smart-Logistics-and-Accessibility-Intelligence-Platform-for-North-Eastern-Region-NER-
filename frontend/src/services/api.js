@@ -1,0 +1,97 @@
+const TOKEN_KEY = 'ner_logiai_token';
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request(path, options = {}) {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`/api${path}`, {
+    ...options,
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  getDemoAccounts: () => request('/auth/demo-accounts'),
+  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
+  me: () => request('/auth/me'),
+
+  getOverview: (rainfallMultiplier = 1) => request(`/overview?rainfallMultiplier=${rainfallMultiplier}`),
+  getRbac: () => request('/rbac'),
+  getGisNetwork: (rainfallMultiplier = 1) => request(`/gis/network?rainfallMultiplier=${rainfallMultiplier}`),
+  updateEdge: (id, payload) => request(`/gis/edges/${id}`, { method: 'PATCH', body: payload }),
+
+  optimizeRoute: (payload) => request('/routes/optimize', { method: 'POST', body: payload }),
+
+  getRiskReports: (rainfallMultiplier = 1) => request(`/ai/risk-reports?rainfallMultiplier=${rainfallMultiplier}`),
+  getAnomalies: () => request('/ai/anomalies'),
+  getDemandForecast: (state = 'All') => request(`/ai/demand-forecast?state=${encodeURIComponent(state)}`),
+  chat: (message) => request('/ai/chat', { method: 'POST', body: { message } }),
+
+  getShipments: (params = '') => request(`/shipments${params}`),
+  trackShipment: (code) => request(`/shipments/track/${encodeURIComponent(code)}`),
+  createShipment: (payload) => request('/shipments', { method: 'POST', body: payload }),
+  updateShipment: (id, payload) => request(`/shipments/${id}`, { method: 'PATCH', body: payload }),
+
+  getFleet: () => request('/fleet'),
+  registerVehicle: (payload) => request('/fleet', { method: 'POST', body: payload }),
+  capturePod: (id, payload) => request(`/shipments/${id}/pod`, { method: 'POST', body: payload }),
+  updateVehicleGps: (id, payload) => request(`/fleet/${id}/gps`, { method: 'POST', body: payload }),
+  simulateFleetTick: () => request('/fleet/simulate-tick', { method: 'POST' }),
+
+  getReports: () => request('/reports'),
+  createReport: (payload) => request('/reports', { method: 'POST', body: payload }),
+  updateReport: (id, payload) => request(`/reports/${id}`, { method: 'PATCH', body: payload }),
+
+  getWarehouses: () => request('/warehouses'),
+  registerWarehouse: (payload) => request('/warehouses', { method: 'POST', body: payload }),
+  recordStock: (warehouseId, payload) => request(`/warehouses/${warehouseId}/stock`, { method: 'POST', body: payload }),
+  getHubSuitability: () => request('/analyst/hub-suitability'),
+  getWhatIf: (nodeId = 'TAW') => request(`/analyst/what-if?nodeId=${encodeURIComponent(nodeId)}`),
+
+  getEmergencies: () => request('/emergencies'),
+  createEmergency: (payload) => request('/emergencies', { method: 'POST', body: payload }),
+  updateEmergency: (id, payload) => request(`/emergencies/${id}`, { method: 'PATCH', body: payload }),
+
+  getAccessibility: (state = 'All') => request(`/accessibility?state=${encodeURIComponent(state)}`),
+
+  getUsers: () => request('/admin/users'),
+  createUser: (payload) => request('/admin/users', { method: 'POST', body: payload }),
+  updateUser: (id, payload) => request(`/admin/users/${id}`, { method: 'PATCH', body: payload }),
+  deleteUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),
+  getAdminDashboard: () => request('/admin/dashboard'),
+  getHealth: () => request('/health'),
+  subscribeAdvisory: (email) => request('/subscriptions', { method: 'POST', body: { email } }),
+  getSubscriptions: () => request('/admin/subscriptions'),
+  updateOrganization: (id, status) => request(`/admin/organizations/${id}`, { method: 'PATCH', body: { status } }),
+  updateSettings: (payload) => request('/admin/settings', { method: 'PATCH', body: payload }),
+  announce: (payload) => request('/admin/announce', { method: 'POST', body: payload }),
+  getAudit: () => request('/admin/audit'),
+  readAllNotifications: () => request('/admin/notifications/read-all', { method: 'POST' }),
+  resetDemo: () => request('/admin/reset-demo', { method: 'POST' }),
+
+  getGovCentral: () => request('/gov/central'),
+  getGovState: (state = 'Assam') => request(`/gov/state?state=${encodeURIComponent(state)}`),
+  publishAdvisory: (payload) => request('/gov/advisories', { method: 'POST', body: payload }),
+  getGovDistrict: (nodeId = 'HAF') => request(`/gov/district?nodeId=${encodeURIComponent(nodeId)}`),
+};
