@@ -175,7 +175,7 @@ router.post('/auth/register', (req, res) => {
     passwordHash: bcrypt.hashSync(password, 8),
     role: assignedRole,
     customRole: cleanCustomRole,
-    state: state || 'Assam',
+    state: typeof state === 'string' && state.trim() ? state.trim().slice(0, 60) : 'Assam',
     phone: phone || '',
     active: true,
     lastLogin: new Date().toISOString(),

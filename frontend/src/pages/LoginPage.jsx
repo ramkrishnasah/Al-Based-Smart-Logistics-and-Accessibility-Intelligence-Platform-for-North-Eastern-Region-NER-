@@ -43,6 +43,7 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [showHelp, setShowHelp] = useState(false);
   const [name, setName] = useState('');
   const [state, setState] = useState('Assam');
+  const [customState, setCustomState] = useState('');
   const [regRole, setRegRole] = useState('citizen');
   const [customRole, setCustomRole] = useState('');
   const [error, setError] = useState('');
@@ -60,7 +61,7 @@ export default function LoginPage({ initialMode = 'login' }) {
           name,
           email,
           password,
-          state,
+          state: state === 'Other' ? customState.trim() : state,
           role: regRole,
           customRole: regRole === 'other' ? customRole.trim() : '',
         });
@@ -307,11 +308,24 @@ export default function LoginPage({ initialMode = 'login' }) {
               <div className="field">
                 <label>State</label>
                 <select className="select" value={state} onChange={(e) => setState(e.target.value)}>
-                  {['Assam', 'Arunachal Pradesh', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim'].map((s) => (
-                    <option key={s}>{s}</option>
+                  {['Assam', 'Arunachal Pradesh', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim', 'Other'].map((s) => (
+                    <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
               </div>
+            </div>
+          )}
+          {mode === 'register' && state === 'Other' && (
+            <div className="field">
+              <label>Specify State / Region</label>
+              <input
+                className="input"
+                required
+                maxLength={60}
+                value={customState}
+                onChange={(e) => setCustomState(e.target.value)}
+                placeholder="e.g. West Bengal, Delhi, Outside India"
+              />
             </div>
           )}
           <div className="field">
