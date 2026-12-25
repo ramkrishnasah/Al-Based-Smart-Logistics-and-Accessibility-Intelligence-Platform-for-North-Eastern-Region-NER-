@@ -2,15 +2,62 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Building2,
+  Compass,
   Cpu,
   HelpCircle,
   Map as MapIcon,
+  Route,
   ShieldCheck,
+  Siren,
   Target,
   Users,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+
+const QUESTION_META = [
+  {
+    topic: 'Road Status',
+    hint: 'Check open highways, blockages, and live landslide or flood advisories before dispatch.',
+    accent: '#0f766e',
+    soft: '#f0fdfa',
+    ring: '#ccfbf1',
+    Icon: MapIcon,
+  },
+  {
+    topic: 'Route Selection',
+    hint: 'Compare safer alternatives using travel time, distance, fuel cost, and road risk.',
+    accent: '#1d4ed8',
+    soft: '#eff6ff',
+    ring: '#dbeafe',
+    Icon: Route,
+  },
+  {
+    topic: 'Connectivity Gaps',
+    hint: 'Spot underserved districts and hill villages using accessibility index scores.',
+    accent: '#b45309',
+    soft: '#fffbeb',
+    ring: '#fde68a',
+    Icon: Compass,
+  },
+  {
+    topic: 'Infrastructure Planning',
+    hint: 'Prioritize new warehouses, hubs, and feeder roads where demand exceeds access.',
+    accent: '#4338ca',
+    soft: '#eef2ff',
+    ring: '#c7d2fe',
+    Icon: Building2,
+  },
+  {
+    topic: 'Emergency Relief',
+    hint: 'Coordinate medicines, food, and rescue convoys along verified safe corridors.',
+    accent: '#be123c',
+    soft: '#fff1f2',
+    ring: '#fecdd3',
+    Icon: Siren,
+  },
+];
 
 const ROLE_GROUPS = [
   { key: 'Tier 0', title: 'Administration', note: 'Manages accounts, settings, and platform health.' },
@@ -89,38 +136,55 @@ export default function RbacHierarchyPage() {
         </div>
       </div>
 
-      {/* 5 Core Questions */}
+      {/* 5 Core Questions — Balanced 2+3 Editorial Grid */}
       <div className="card">
         <div className="card-header">
           <div>
-            <div className="card-title"><HelpCircle size={16} color="#0284c7" /> Five Core Questions This Platform Answers</div>
-            <div className="card-sub">Every question links directly to a live module in this application</div>
+            <div className="card-title"><HelpCircle size={16} color="#0f766e" /> Five Core Questions This Platform Answers</div>
+            <div className="card-sub">Key decisions the portal helps teams make every day across the North East</div>
           </div>
+          <span className="text-xs muted">{keyQuestions.length} live modules</span>
         </div>
-        <div className="card-pad grid grid-3" style={{ gap: 12 }}>
-          {keyQuestions.map((item, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: 14,
-                borderRadius: 11,
-                border: '1px solid #e2e8f0',
-                background: '#f8fafc',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 10,
-              }}
-            >
-              <div>
-                <span className="badge badge-teal" style={{ marginBottom: 7 }}>Question {idx + 1}</span>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>{item.q}</div>
-              </div>
-              <Link to={item.route} className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start' }}>
-                {item.action} <ArrowRight size={13} />
-              </Link>
-            </div>
-          ))}
+        <div className="card-pad">
+          <div className="fq-grid">
+            {keyQuestions.map((item, idx) => {
+              const meta = QUESTION_META[idx] || QUESTION_META[0];
+              const QIcon = meta.Icon;
+              return (
+                <Link
+                  key={item.q}
+                  to={item.route}
+                  className={`fq-card ${idx < 2 ? 'fq-wide' : ''}`}
+                  style={{
+                    '--fq-accent': meta.accent,
+                    '--fq-soft': meta.soft,
+                    '--fq-ring': meta.ring,
+                  }}
+                >
+                  <div>
+                    <div className="fq-head">
+                      <div className="fq-meta">
+                        <span className="fq-icon">
+                          <QIcon size={16} strokeWidth={2} />
+                        </span>
+                        <span className="fq-topic">{meta.topic}</span>
+                      </div>
+                      <span className="fq-num">{String(idx + 1).padStart(2, '0')}</span>
+                    </div>
+                    <h3 className="fq-question">{item.q}</h3>
+                    <p className="fq-hint">{meta.hint}</p>
+                  </div>
+
+                  <div className="fq-footer">
+                    <span className="fq-route">{item.route}</span>
+                    <span className="fq-action">
+                      {item.action} <ArrowRight size={13} />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </div>
 

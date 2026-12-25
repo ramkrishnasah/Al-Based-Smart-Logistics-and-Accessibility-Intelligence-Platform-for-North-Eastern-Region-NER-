@@ -1946,3 +1946,131 @@ table.data-table tbody tr:last-child td { border-bottom: none; }
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* RBAC Blueprint — Five Core Questions (balanced 2+3 editorial layout) */
+.fq-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.fq-card {
+  grid-column: span 2;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 16px;
+  border-radius: 12px;
+  border: 1px solid #e4e7ec;
+  border-top: 3px solid var(--fq-accent, #0f766e);
+  background: #ffffff;
+  color: #18212f;
+  text-decoration: none;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.fq-card.fq-wide {
+  grid-column: span 3;
+  background: linear-gradient(180deg, var(--fq-soft, #f8fafc) 0%, #ffffff 58%);
+}
+.fq-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--fq-accent, #0f766e);
+  box-shadow: 0 10px 24px -12px rgba(15, 23, 42, 0.22);
+}
+.fq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fq-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.fq-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--fq-soft, #f1f5f9);
+  color: var(--fq-accent, #0f766e);
+  border: 1px solid var(--fq-ring, #e2e8f0);
+  flex-shrink: 0;
+}
+.fq-topic {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fq-accent, #0f766e);
+}
+.fq-num {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+.fq-question {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.42;
+  color: #18212f;
+  letter-spacing: -0.01em;
+}
+.fq-card.fq-wide .fq-question {
+  font-size: 16px;
+}
+.fq-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: #64748b;
+}
+.fq-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #eef1f5;
+}
+.fq-route {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  color: #64748b;
+  background: #f6f7f9;
+  border: 1px solid #e4e7ec;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.fq-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fq-accent, #0f766e);
+  white-space: nowrap;
+}
+.fq-action svg {
+  transition: transform 0.16s ease;
+}
+.fq-card:hover .fq-action svg {
+  transform: translateX(3px);
+}
+
+@media (max-width: 1024px) {
+  .fq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fq-card, .fq-card.fq-wide { grid-column: span 1; }
+  .fq-card:last-child { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .fq-grid { grid-template-columns: 1fr; }
+  .fq-card, .fq-card.fq-wide, .fq-card:last-child { grid-column: span 1; }
+}
