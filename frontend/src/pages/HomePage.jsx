@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -111,11 +111,57 @@ function Module3DCard({ m, index }) {
   );
 }
 
+const SERVICE_LINKS = [
+  { to: '/dashboard', label: 'Command Center', Icon: TrendingUp },
+  { to: '/map', label: 'AI Route Optimization', Icon: Route },
+  { to: '/shipments', label: 'Fleet & Shipments', Icon: Truck },
+  { to: '/risk-ai', label: 'Disaster Risk AI', Icon: ShieldAlert },
+  { to: '/accessibility', label: 'Accessibility Intel', Icon: Compass },
+  { to: '/warehouse', label: 'Warehouse & Stock', Icon: Warehouse },
+  { to: '/emergencies', label: 'Emergency Ops', Icon: AlertTriangle },
+  { to: '/rbac', label: 'Role Hierarchy & RBAC', Icon: User },
+];
+
+const SERVICE_COLORS = [
+  { fg: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe', glow: 'rgba(29, 78, 216, 0.35)' },
+  { fg: '#0f766e', bg: '#f0fdfa', border: '#99f6e4', glow: 'rgba(15, 118, 110, 0.35)' },
+  { fg: '#0284c7', bg: '#f0f9ff', border: '#bae6fd', glow: 'rgba(2, 132, 199, 0.35)' },
+  { fg: '#e11d48', bg: '#fff1f2', border: '#fecdd3', glow: 'rgba(225, 29, 72, 0.35)' },
+  { fg: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0', glow: 'rgba(22, 163, 74, 0.35)' },
+  { fg: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe', glow: 'rgba(124, 58, 237, 0.35)' },
+  { fg: '#ea580c', bg: '#fff7ed', border: '#fed7aa', glow: 'rgba(234, 88, 12, 0.35)' },
+  { fg: '#c026d3', bg: '#fdf4ff', border: '#f5d0fe', glow: 'rgba(192, 38, 211, 0.35)' },
+];
+
 export default function HomePage() {
   const { user, openAuthDrawer } = useAuth();
   const navigate = useNavigate();
 
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [serviceTick, setServiceTick] = useState(0);
+  const servicesWrapRef = useRef(null);
+  useEffect(() => {
+    if (!servicesOpen) return undefined;
+    const timer = setInterval(() => {
+      setServiceTick((t) => t + 1);
+    }, 1000);
+    const onOutsideClick = (e) => {
+      if (servicesWrapRef.current && !servicesWrapRef.current.contains(e.target)) {
+        setServicesOpen(false);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setServicesOpen(false);
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('mousedown', onOutsideClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [servicesOpen]);
+
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [overview, setOverview] = useState(null);
@@ -368,24 +414,61 @@ export default function HomePage() {
 
             <a href="#about-platform" className="gov-nav-link">About</a>
 
-            <div style={{ position: 'relative' }}>
+            <div ref={servicesWrapRef} style={{ position: 'relative' }}>
               <button
                 type="button"
-                className="gov-nav-link"
-                onClick={() => setServicesOpen((o) => !o)}
+                className={`gov-nav-link ${servicesOpen ? 'gov-nav-services-active' : ''}`}
+                aria-expanded={servicesOpen}
+                onClick={() => {
+                  setServicesOpen((o) => {
+                    if (!o) setServiceTick(0);
+                    return !o;
+                  });
+                }}
               >
-                Services <ChevronDown size={14} />
+                Services
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transition: 'transform 0.25s ease',
+                    transform: servicesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  }}
+                />
               </button>
               {servicesOpen && (
-                <div className="gov-dropdown" onMouseLeave={() => setServicesOpen(false)}>
-                  <Link to="/dashboard" onClick={() => setServicesOpen(false)}><TrendingUp size={15} color="#1459b8" /> Command Center</Link>
-                  <Link to="/map" onClick={() => setServicesOpen(false)}><Route size={15} color="#0f766e" /> AI Route Optimization</Link>
-                  <Link to="/shipments" onClick={() => setServicesOpen(false)}><Truck size={15} color="#0284c7" /> Fleet &amp; Shipments</Link>
-                  <Link to="/risk-ai" onClick={() => setServicesOpen(false)}><ShieldAlert size={15} color="#dc2626" /> Disaster Risk AI</Link>
-                  <Link to="/accessibility" onClick={() => setServicesOpen(false)}><Compass size={15} color="#16a34a" /> Accessibility Intel</Link>
-                  <Link to="/warehouse" onClick={() => setServicesOpen(false)}><Warehouse size={15} color="#7c3aed" /> Warehouse &amp; Stock</Link>
-                  <Link to="/emergencies" onClick={() => setServicesOpen(false)}><AlertTriangle size={15} color="#ea580c" /> Emergency Ops</Link>
-                  <Link to="/rbac" onClick={() => setServicesOpen(false)}><User size={15} color="#475569" /> Role Hierarchy &amp; RBAC</Link>
+                <div className="gov-dropdown gov-dropdown-live" role="menu">
+                  <div className="gov-dropdown-head">
+                    <span>Platform Services</span>
+                    <span className="gov-dropdown-live-badge">
+                      <span className="gov-svc-blink-dot" /> Live
+                    </span>
+                  </div>
+                  {SERVICE_LINKS.map((item, idx) => {
+                    const SvcIcon = item.Icon;
+                    const theme = SERVICE_COLORS[(idx + serviceTick) % SERVICE_COLORS.length];
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        role="menuitem"
+                        className="gov-svc-item"
+                        style={{
+                          '--svc-idx': idx,
+                          '--svc-fg': theme.fg,
+                          '--svc-bg': theme.bg,
+                          '--svc-border': theme.border,
+                          '--svc-glow': theme.glow,
+                        }}
+                        onClick={() => setServicesOpen(false)}
+                      >
+                        <span className="gov-svc-icon">
+                          <SvcIcon size={14} />
+                        </span>
+                        <span className="gov-svc-label">{item.label}</span>
+                        <span className="gov-svc-blink-dot" aria-hidden="true" />
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </div>
