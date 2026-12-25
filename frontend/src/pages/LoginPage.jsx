@@ -44,6 +44,7 @@ export default function LoginPage({ initialMode = 'login' }) {
   const [name, setName] = useState('');
   const [state, setState] = useState('Assam');
   const [regRole, setRegRole] = useState('citizen');
+  const [customRole, setCustomRole] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -55,7 +56,14 @@ export default function LoginPage({ initialMode = 'login' }) {
       if (mode === 'login') {
         await login(email, password);
       } else {
-        await register({ name, email, password, state, role: regRole });
+        await register({
+          name,
+          email,
+          password,
+          state,
+          role: regRole,
+          customRole: regRole === 'other' ? customRole.trim() : '',
+        });
       }
       navigate('/');
     } catch (err) {
@@ -254,7 +262,7 @@ export default function LoginPage({ initialMode = 'login' }) {
               {mode === 'login' ? 'Access Platform' : 'Create Account'}
             </h2>
             <p className="muted text-xs">
-              {mode === 'login' ? 'Sign in with credentials or pick a 1-click role below' : 'Register as a Citizen or Transporter'}
+              {mode === 'login' ? 'Sign in with credentials or pick a 1-click role below' : 'Register as a Citizen, Transporter, or Other'}
             </p>
           </div>
           <div className="tabs">
@@ -363,10 +371,24 @@ export default function LoginPage({ initialMode = 'login' }) {
                 <select className="select" value={regRole} onChange={(e) => setRegRole(e.target.value)}>
                   <option value="citizen">Citizen / Customer</option>
                   <option value="driver">Transporter / Driver</option>
+                  <option value="other">Other</option>
                 </select>
               </div>
             )}
           </div>
+          {mode === 'register' && regRole === 'other' && (
+            <div className="field">
+              <label>Specify Role / Occupation</label>
+              <input
+                className="input"
+                required
+                maxLength={60}
+                value={customRole}
+                onChange={(e) => setCustomRole(e.target.value)}
+                placeholder="e.g. Researcher, NGO Coordinator, Business Owner"
+              />
+            </div>
+          )}
           {mode === 'login' && (
             <div className="flex justify-between items-center text-xs" style={{ marginTop: 1 }}>
               <label className="flex items-center gap-2" style={{ color: '#475569', cursor: 'pointer' }}>

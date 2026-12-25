@@ -156,7 +156,7 @@ router.post('/auth/login', (req, res) => {
 });
 
 router.post('/auth/register', (req, res) => {
-  const { name, email, password, state, phone, role } = req.body || {};
+  const { name, email, password, state, phone, role, customRole } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ message: 'Name, email, and password are required' });
   }
@@ -166,6 +166,7 @@ router.post('/auth/register', (req, res) => {
   }
   const allowedSelfRoles = ['citizen', 'driver'];
   const assignedRole = allowedSelfRoles.includes(role) ? role : 'citizen';
+  const cleanCustomRole = role === 'other' && typeof customRole === 'string' ? customRole.trim().slice(0, 60) : '';
 
   const user = {
     id: nextId('USR', store.users),
@@ -173,13 +174,21 @@ router.post('/auth/register', (req, res) => {
     email: email.trim().toLowerCase(),
     passwordHash: bcrypt.hashSync(password, 8),
     role: assignedRole,
+    customRole: cleanCustomRole,
     state: state || 'Assam',
     phone: phone || '',
     active: true,
     lastLogin: new Date().toISOString(),
   };
   store.users.push(user);
-  logAudit(store, user.name, 'REGISTER', `New ${assignedRole} account registered`);
+  logAudit(
+    store,
+    user.name,
+    'REGISTER',
+    cleanCustomRole
+      ? `New Other (${cleanCustomRole}) account registered with ${assignedRole} access`
+      : `New ${assignedRole} account registered`
+  );
   saveStore(store);
 
   const token = signToken(user);
