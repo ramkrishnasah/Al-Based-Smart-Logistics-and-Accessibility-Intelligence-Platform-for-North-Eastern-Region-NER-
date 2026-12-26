@@ -296,35 +296,35 @@ export default function OverviewPage() {
               <span className="ops-live-dot" />
               {liveSync ? 'Auto-sync On' : 'Auto-sync Paused'}
             </button>
-            <button type="button" className="btn btn-outline btn-sm" onClick={handleSimulateGps} disabled={simBusy}>
+            <button type="button" className="ops-hdr-btn" onClick={handleSimulateGps} disabled={simBusy}>
               <Activity size={14} /> {simBusy ? 'Updating…' : 'Update GPS'}
             </button>
-            <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll} title="Refresh live data">
+            <button type="button" className="ops-hdr-btn ops-hdr-refresh" onClick={fetchAll} title="Refresh live data">
               <RefreshCw size={14} /> Refresh
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={exportSummaryCsv}>
+            <button type="button" className="ops-hdr-btn is-primary" onClick={exportSummaryCsv}>
               <Download size={14} /> Export CSV
             </button>
           </div>
         </div>
 
         <div className="ops-brief-strip">
-          <div className="ops-brief-cell">
-            <span>Open Corridors</span>
-            <strong>{openCorridors} / {kpis.totalRoads} ({roadHealthPct}%)</strong>
-          </div>
-          <div className="ops-brief-cell">
-            <span>Live Fleet</span>
-            <strong>{kpis.activeVehicles} / {kpis.totalVehicles} vehicles</strong>
-          </div>
-          <div className="ops-brief-cell">
-            <span>High-Risk Stretches</span>
-            <strong style={{ color: kpis.highRiskRoads > 0 ? '#be123c' : '#059669' }}>{kpis.highRiskRoads} segments</strong>
-          </div>
-          <div className="ops-brief-cell">
-            <span>Low-Stock Alerts</span>
-            <strong style={{ color: kpis.lowStockCount > 0 ? '#b45309' : '#059669' }}>{kpis.lowStockCount} depot SKUs</strong>
-          </div>
+          <Link to="/map" className="ops-brief-cell is-teal">
+            <span className="ops-brief-label">Open Corridors</span>
+            <strong className="ops-brief-val">{openCorridors} / {kpis.totalRoads} ({roadHealthPct}%) →</strong>
+          </Link>
+          <Link to="/logistics/fleet" className="ops-brief-cell is-blue">
+            <span className="ops-brief-label">Live Fleet</span>
+            <strong className="ops-brief-val">{kpis.activeVehicles} / {kpis.totalVehicles} vehicles →</strong>
+          </Link>
+          <Link to="/risk-ai" className="ops-brief-cell is-rose">
+            <span className="ops-brief-label">High-Risk Stretches</span>
+            <strong className="ops-brief-val">{kpis.highRiskRoads} segments →</strong>
+          </Link>
+          <Link to="/warehouse" className="ops-brief-cell is-amber">
+            <span className="ops-brief-label">Low-Stock Alerts</span>
+            <strong className="ops-brief-val">{kpis.lowStockCount} depot SKUs →</strong>
+          </Link>
         </div>
       </section>
 
@@ -521,10 +521,10 @@ export default function OverviewPage() {
 
       {/* Main Map + Right Side Operations Console */}
       <div className="grid grid-main-side">
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="card-header">
+        <div className="card ops-theme-card ops-theme-garnet" style={{ overflow: 'hidden' }}>
+          <div className="card-header ops-theme-head">
             <div>
-              <div className="card-title"><Navigation size={16} color="#0f766e" /> Regional Road &amp; Fleet Map</div>
+              <div className="card-title"><Navigation size={16} /> Regional Road &amp; Fleet Map</div>
               <div className="card-sub">
                 {quickRoute?.primary
                   ? `Active route: ${quickRoute.primary.pathNames.join(' → ')} (${quickRoute.primary.totalDistanceKm} km)`
@@ -532,12 +532,12 @@ export default function OverviewPage() {
               </div>
             </div>
             <div className="flex items-center gap-3 flex-wrap">
-              <div className="ops-map-legend">
-                <span><i style={{ background: '#059669' }} /> Clear</span>
-                <span><i style={{ background: '#d97706' }} /> Risk</span>
-                <span><i style={{ background: '#be123c' }} /> Blocked</span>
+              <div className="ops-map-legend ops-garnet-legend">
+                <span><i style={{ background: '#4ade80' }} /> Clear</span>
+                <span><i style={{ background: '#fbbf24' }} /> Risk</span>
+                <span><i style={{ background: '#fb7185' }} /> Blocked</span>
               </div>
-              <Link to="/map" className="btn btn-outline btn-sm">
+              <Link to="/map" className="ops-theme-pill-btn ops-garnet-cta">
                 Full Route Studio <ArrowRight size={13} />
               </Link>
             </div>
@@ -684,29 +684,29 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* NEW: 8-State Corridor Readiness Grid (100% live from MongoDB Atlas) */}
-      <div className="card" style={{ overflow: 'hidden' }}>
-        <div className="card-header">
+      {/* 8-State Corridor Readiness Grid — Indigo & Peach Theme */}
+      <div className="card ops-theme-card ops-theme-indigo" style={{ overflow: 'hidden' }}>
+        <div className="card-header ops-theme-head">
           <div>
-            <div className="card-title"><Compass size={16} color="#0f766e" /> 8-State Corridor Readiness</div>
+            <div className="card-title"><Compass size={16} /> 8-State Corridor Readiness</div>
             <div className="card-sub">Live accessibility, risk index &amp; blocked stretches — click any state to filter this desk</div>
           </div>
           {selectedState !== 'All' && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedState('All')}>
+            <button type="button" className="ops-theme-pill-btn" onClick={() => setSelectedState('All')}>
               Show All 8 States
             </button>
           )}
         </div>
-        <div className="ops-readiness-grid">
+        <div className="ops-readiness-grid ops-indigo-grid">
           {data.stateSummary.map((s) => {
             const isSel = selectedState === s.state;
             const riskCls = s.avgRisk >= 70 ? 'is-high' : s.avgRisk >= 58 ? 'is-mid' : 'is-low';
-            const barCol = s.avgAccessibility >= 70 ? '#0f766e' : s.avgAccessibility >= 55 ? '#1d4ed8' : '#be123c';
+            const barCol = s.avgAccessibility >= 70 ? '#6366f1' : s.avgAccessibility >= 55 ? '#a855f7' : '#f97316';
             return (
               <button
                 key={s.state}
                 type="button"
-                className={`ops-state-tile ${isSel ? 'is-selected' : ''}`}
+                className={`ops-state-tile ops-tile-indigo ${isSel ? 'is-selected' : ''}`}
                 onClick={() => setSelectedState((cur) => (cur === s.state ? 'All' : s.state))}
               >
                 <div className="ops-state-tile-head">
@@ -721,7 +721,7 @@ export default function OverviewPage() {
                 </div>
                 <div className="ops-state-meta">
                   <span>{s.locations} hubs · {s.shipments} ship</span>
-                  <span style={{ color: s.blockedRoads > 0 ? '#be123c' : '#059669', fontWeight: 600 }}>
+                  <span style={{ color: s.blockedRoads > 0 ? '#c2410c' : '#4338ca', fontWeight: 700 }}>
                     {s.blockedRoads > 0 ? `${s.blockedRoads} blocked` : 'All clear'}
                   </span>
                 </div>
@@ -731,16 +731,16 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* State Comparison Charts */}
+      {/* State Comparison Charts — Fresh Forest/Lime & Copper/Gold Themes */}
       <div className="grid grid-2">
-        <div className="card">
-          <div className="card-header">
+        <div className="card ops-theme-card ops-theme-jade" style={{ overflow: 'hidden' }}>
+          <div className="card-header ops-theme-head">
             <div>
-              <div className="card-title">Accessibility Score by State</div>
+              <div className="card-title"><Activity size={16} /> Accessibility Score by State</div>
               <div className="card-sub">Click any bar to filter the dashboard to that state</div>
             </div>
           </div>
-          <div className="card-pad">
+          <div className="card-pad ops-jade-body">
             <BarChart
               data={data.stateSummary.map((s) => ({
                 label: s.state.replace(' Pradesh', ''),
@@ -749,19 +749,19 @@ export default function OverviewPage() {
               }))}
               activeLabel={selectedState === 'All' ? null : selectedState.replace(' Pradesh', '')}
               onBarClick={(d) => setSelectedState((cur) => (cur === d.fullState ? 'All' : d.fullState))}
-              color={(d) => (d.value >= 70 ? '#0f766e' : d.value >= 55 ? '#1d4ed8' : '#be123c')}
+              color={(d) => (d.value >= 70 ? '#65a30d' : d.value >= 55 ? '#059669' : '#d97706')}
             />
           </div>
         </div>
 
-        <div className="card">
-          <div className="card-header">
+        <div className="card ops-theme-card ops-theme-copper" style={{ overflow: 'hidden' }}>
+          <div className="card-header ops-theme-head">
             <div>
-              <div className="card-title">Corridor Risk Index by State</div>
+              <div className="card-title"><ShieldAlert size={16} /> Corridor Risk Index by State</div>
               <div className="card-sub">Adjusts live with the selected rainfall simulation</div>
             </div>
           </div>
-          <div className="card-pad">
+          <div className="card-pad ops-copper-body">
             <BarChart
               data={data.stateSummary.map((s) => ({
                 label: s.state.replace(' Pradesh', ''),
@@ -770,24 +770,24 @@ export default function OverviewPage() {
               }))}
               activeLabel={selectedState === 'All' ? null : selectedState.replace(' Pradesh', '')}
               onBarClick={(d) => setSelectedState((cur) => (cur === d.fullState ? 'All' : d.fullState))}
-              color={(d) => (d.value >= 65 ? '#be123c' : d.value >= 55 ? '#b45309' : '#0f766e')}
+              color={(d) => (d.value >= 65 ? '#c2410c' : d.value >= 55 ? '#ca8a04' : '#0d9488')}
             />
           </div>
         </div>
       </div>
 
-      {/* Priority Remote Hubs & Live Activity Feed */}
+      {/* Priority Remote Hubs (Plum & Coral Theme) & Live Activity Feed */}
       <div className="grid grid-2">
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="card-header">
+        <div className="card ops-theme-card ops-theme-plum" style={{ overflow: 'hidden' }}>
+          <div className="card-header ops-theme-head">
             <div>
-              <div className="card-title"><Warehouse size={16} color="#0f766e" /> Priority Remote Hubs</div>
+              <div className="card-title"><Warehouse size={16} /> Priority Remote Hubs</div>
               <div className="card-sub">Low-connectivity hubs with recommended supply routing</div>
             </div>
-            <Link to="/accessibility" className="btn btn-outline btn-sm">Full Report →</Link>
+            <Link to="/accessibility" className="ops-theme-pill-btn">Full Report →</Link>
           </div>
 
-          <div className="ops-toolbar-sub">
+          <div className="ops-toolbar-sub ops-plum-toolbar">
             <div className="flex gap-1 flex-wrap">
               {[
                 ['all', `All (${filteredIsolated.length})`],
@@ -797,7 +797,7 @@ export default function OverviewPage() {
                 <button
                   key={k}
                   type="button"
-                  className={`ops-pill ${hubTierFilter === k ? 'is-active' : ''}`}
+                  className={`ops-pill ops-plum-pill ${hubTierFilter === k ? 'is-active' : ''}`}
                   style={{ fontSize: 11, padding: '3px 9px' }}
                   onClick={() => setHubTierFilter(k)}
                 >
@@ -807,14 +807,14 @@ export default function OverviewPage() {
             </div>
           </div>
 
-          <div className="ops-scroll-list">
+          <div className="ops-scroll-list ops-plum-list">
             {filteredIsolated
               .filter((l) => (hubTierFilter === 'critical' ? l.overallScore < 45 : hubTierFilter === 'low' ? l.overallScore >= 45 : true))
               .map((loc) => {
-                const col = loc.overallScore < 40 ? '#be123c' : loc.overallScore < 50 ? '#b45309' : '#0f766e';
+                const col = loc.overallScore < 40 ? '#e11d48' : loc.overallScore < 50 ? '#9333ea' : '#0d9488';
                 const rc = 2 * Math.PI * 18;
                 return (
-                  <div key={loc.nodeId} className="ops-hub-row">
+                  <div key={loc.nodeId} className="ops-hub-row ops-hub-plum">
                     <svg width="44" height="44" viewBox="0 0 44 44" style={{ flexShrink: 0 }}>
                       <circle cx="22" cy="22" r="18" fill="none" stroke="#e2e8f0" strokeWidth="4" />
                       <circle

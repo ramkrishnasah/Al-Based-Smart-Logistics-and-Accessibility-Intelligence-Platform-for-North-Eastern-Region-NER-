@@ -1,3 +1,179 @@
+/* Fresh Unique Interactive Card Themes for 4 Dashboard Sections */
+.ops-theme-card {
+  border-radius: 16px !important;
+  transition: transform 0.2s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.ops-theme-card:hover {
+  transform: translateY(-2px);
+}
+.ops-theme-head {
+  position: relative;
+  color: #ffffff !important;
+  border-bottom: none !important;
+}
+.ops-theme-head .card-title {
+  color: #ffffff !important;
+  font-weight: 800;
+}
+.ops-theme-head .card-sub {
+  color: rgba(241, 245, 249, 0.85) !important;
+}
+.ops-theme-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11.8px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+.ops-theme-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+  color: #ffffff;
+}
+
+/* 1. 8-State Corridor Readiness — Obsidian Indigo & Warm Peach */
+.ops-theme-indigo {
+  border: 1px solid #c7d2fe !important;
+  box-shadow: 0 10px 26px -14px rgba(55, 48, 163, 0.32);
+}
+.ops-theme-indigo:hover {
+  box-shadow: 0 16px 34px -14px rgba(55, 48, 163, 0.42);
+}
+.ops-theme-indigo .ops-theme-head {
+  background: linear-gradient(125deg, #1e1b4b 0%, #3730a3 65%, #4f46e5 100%);
+  border-bottom: 3px solid #fdba74 !important;
+}
+.ops-indigo-grid {
+  background: linear-gradient(180deg, #eef2ff 0%, #fff7ed 100%);
+}
+.ops-tile-indigo {
+  background: #ffffff;
+  border: 1px solid #c7d2fe;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.ops-tile-indigo:hover {
+  transform: translateY(-3px);
+  border-color: #6366f1;
+  background: linear-gradient(145deg, #ffffff 0%, #eef2ff 100%);
+  box-shadow: 0 10px 22px -10px rgba(79, 70, 229, 0.35);
+}
+.ops-tile-indigo.is-selected {
+  border-color: #f97316 !important;
+  background: linear-gradient(145deg, #fff7ed 0%, #eef2ff 100%) !important;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.25), 0 12px 24px -10px rgba(55, 48, 163, 0.32) !important;
+}
+
+/* 2. Accessibility Score by State — Midnight Forest & Electric Lime */
+.ops-theme-jade {
+  border: 1px solid #bbf7d0 !important;
+  box-shadow: 0 10px 26px -14px rgba(6, 95, 70, 0.3);
+}
+.ops-theme-jade:hover {
+  box-shadow: 0 16px 34px -14px rgba(6, 95, 70, 0.4);
+}
+.ops-theme-jade .ops-theme-head {
+  background: linear-gradient(125deg, #052e2b 0%, #065f46 65%, #15803d 100%);
+  border-bottom: 3px solid #a3e635 !important;
+}
+.ops-jade-body {
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+}
+
+/* 3. Corridor Risk Index by State — Espresso Copper & Burnished Gold */
+.ops-theme-copper {
+  border: 1px solid #fed7aa !important;
+  box-shadow: 0 10px 26px -14px rgba(154, 52, 18, 0.3);
+}
+.ops-theme-copper:hover {
+  box-shadow: 0 16px 34px -14px rgba(154, 52, 18, 0.4);
+}
+.ops-theme-copper .ops-theme-head {
+  background: linear-gradient(125deg, #3b1d14 0%, #9a3412 65%, #c2410c 100%);
+  border-bottom: 3px solid #fbbf24 !important;
+}
+.ops-copper-body {
+  background: linear-gradient(180deg, #fffbeb 0%, #fff7ed 40%, #ffffff 100%);
+}
+
+/* 4. Priority Remote Hubs — Deep Mulberry Plum & Coral Sunset */
+.ops-theme-plum {
+  border: 1px solid #f5d0fe !important;
+  box-shadow: 0 10px 26px -14px rgba(126, 34, 206, 0.3);
+}
+.ops-theme-plum:hover {
+  box-shadow: 0 16px 34px -14px rgba(126, 34, 206, 0.4);
+}
+.ops-theme-plum .ops-theme-head {
+  background: linear-gradient(125deg, #4a1d4f 0%, #7e22ce 65%, #a21caf 100%);
+  border-bottom: 3px solid #fb7185 !important;
+}
+.ops-plum-toolbar {
+  background: #fdf4ff !important;
+  border-bottom: 1px solid #f5d0fe !important;
+}
+.ops-plum-pill.is-active {
+  background: linear-gradient(135deg, #7e22ce 0%, #e11d48 100%) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+.ops-plum-list {
+  background: linear-gradient(180deg, #ffffff 0%, #fdf2f8 100%);
+}
+.ops-hub-plum {
+  border-left: 3px solid transparent;
+  transition: background 0.16s ease, border-left-color 0.16s ease, transform 0.16s ease;
+}
+.ops-hub-plum:hover {
+  background: #fdf2f8 !important;
+  border-left-color: #e11d48;
+  transform: translateX(3px);
+}
+
+/* 5. Regional Road & Fleet Map — Deep Garnet Berry & Arctic Cyan */
+.ops-theme-garnet {
+  border: 1px solid #f9a8d4 !important;
+  box-shadow: 0 12px 30px -14px rgba(131, 24, 67, 0.36);
+}
+.ops-theme-garnet:hover {
+  border-color: #22d3ee !important;
+  box-shadow: 0 18px 38px -14px rgba(131, 24, 67, 0.45), 0 0 0 1px rgba(34, 211, 238, 0.25);
+}
+.ops-theme-garnet .ops-theme-head {
+  background: linear-gradient(125deg, #3b0d24 0%, #831843 58%, #9d174d 100%);
+  border-bottom: 3px solid #22d3ee !important;
+}
+.ops-garnet-legend {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
+}
+.ops-garnet-legend span {
+  color: #f8fafc !important;
+  font-weight: 700;
+}
+.ops-garnet-cta {
+  background: linear-gradient(135deg, #22d3ee 0%, #38bdf8 100%) !important;
+  border-color: transparent !important;
+  color: #082f49 !important;
+  font-weight: 800 !important;
+}
+.ops-garnet-cta:hover {
+  background: linear-gradient(135deg, #67e8f9 0%, #7dd3fc 100%) !important;
+  box-shadow: 0 6px 18px rgba(34, 211, 238, 0.45);
+  color: #082f49 !important;
+}
+
 /* Regional Operations Overview — 2027 Editorial Enterprise Control Desk */
 .ops-page {
   display: flex;
@@ -6,17 +182,64 @@
   color: #18212f;
 }
 
-/* Elevated Executive Header Card */
+/* Attractive Interactive Colored Header Card ONLY */
 .ops-hero-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #0f766e;
-  border-radius: 14px;
+  position: relative;
+  background: linear-gradient(125deg, #07192f 0%, #0d3b66 46%, #0f766e 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 2px 10px -6px rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 18px 40px -16px rgba(7, 25, 47, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
 }
+.ops-hero-card:hover {
+  border-color: rgba(94, 234, 212, 0.62);
+  box-shadow:
+    0 24px 50px -16px rgba(7, 25, 47, 0.58),
+    0 0 0 1px rgba(94, 234, 212, 0.22);
+}
+/* Animated top chromatic accent ribbon */
+.ops-hero-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #38bdf8, #2dd4bf, #fbbf24, #fb7185, #38bdf8);
+  background-size: 240% 100%;
+  animation: opsHdrBar 8s linear infinite;
+  z-index: 3;
+}
+/* Soft floating ambient glow orb */
+.ops-hero-card::after {
+  content: '';
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.28), transparent 70%);
+  top: -130px;
+  right: -60px;
+  pointer-events: none;
+  animation: opsHdrGlow 7s ease-in-out infinite alternate;
+  z-index: 1;
+}
+@keyframes opsHdrBar {
+  from { background-position: 0% 0%; }
+  to { background-position: 240% 0%; }
+}
+@keyframes opsHdrGlow {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-28px, 24px) scale(1.16); }
+}
+
 .ops-hero-top {
-  padding: 18px 22px 16px;
+  position: relative;
+  z-index: 2;
+  padding: 20px 24px 18px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -27,38 +250,49 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(94, 234, 212, 0.42);
+  font-size: 10.8px;
   font-weight: 700;
   letter-spacing: 0.055em;
   text-transform: uppercase;
-  color: #0f766e;
-  margin-bottom: 5px;
+  color: #99f6e4;
+  margin-bottom: 9px;
 }
 .ops-eyebrow-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #059669;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.16);
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.26);
+  animation: opsHdrPulse 1.8s ease-out infinite;
+}
+@keyframes opsHdrPulse {
+  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7); }
+  70% { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
 }
 .ops-title {
   margin: 0;
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 800;
   letter-spacing: -0.025em;
-  color: #111827;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(2, 6, 23, 0.3);
 }
 .ops-subtitle {
-  margin-top: 5px;
+  margin-top: 6px;
   font-size: 13px;
-  color: #64748b;
+  color: #cbd5e1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 .ops-sep {
-  color: #cbd5e1;
+  color: rgba(148, 163, 184, 0.65);
 }
 .ops-controls {
   display: flex;
@@ -70,24 +304,26 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid #d0d5dd;
-  background: #ffffff;
-  color: #334155;
-  font-size: 12.5px;
-  font-weight: 600;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(15, 23, 42, 0.35);
+  color: #e2e8f0;
+  font-size: 12.2px;
+  font-weight: 700;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  backdrop-filter: blur(8px);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 .ops-sync-btn:hover {
-  border-color: #94a3b8;
-  background: #f8fafc;
+  transform: translateY(-1px);
+  background: rgba(15, 23, 42, 0.56);
+  border-color: rgba(255, 255, 255, 0.48);
 }
 .ops-sync-btn.is-on {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: #0f766e;
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(6, 78, 59, 0.55);
+  color: #bbf7d0;
 }
 .ops-live-dot {
   width: 7px;
@@ -96,37 +332,94 @@
   background: #94a3b8;
 }
 .ops-sync-btn.is-on .ops-live-dot {
-  background: #059669;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+  background: #4ade80;
+  animation: opsHdrPulse 1.8s ease-out infinite;
 }
 
-/* Integrated Operational Readout Strip */
+.ops-hdr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 12.2px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ops-hdr-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(125, 211, 252, 0.72);
+  box-shadow: 0 8px 18px rgba(2, 6, 23, 0.28);
+}
+.ops-hdr-refresh:hover svg {
+  transform: rotate(180deg);
+}
+.ops-hdr-refresh svg {
+  transition: transform 0.45s ease;
+}
+.ops-hdr-btn.is-primary {
+  background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 100%);
+  border-color: transparent;
+  color: #031122;
+  font-weight: 800;
+}
+.ops-hdr-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #5eead4 0%, #7dd3fc 100%);
+  box-shadow: 0 8px 22px rgba(45, 212, 191, 0.42);
+}
+
+/* Integrated Interactive Colored Readout Strip */
 .ops-brief-strip {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid #eef2f6;
-  background: #fafbfc;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(4, 14, 28, 0.42);
+  backdrop-filter: blur(10px);
 }
 .ops-brief-cell {
-  padding: 10px 22px;
+  padding: 12px 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-right: 1px solid #eef2f6;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 12px;
+  text-decoration: none;
+  position: relative;
+  transition: background 0.18s ease, transform 0.18s ease;
 }
 .ops-brief-cell:last-child {
   border-right: none;
 }
-.ops-brief-cell span {
-  color: #64748b;
-  font-weight: 500;
+.ops-brief-label {
+  color: #cbd5e1;
+  font-weight: 600;
 }
-.ops-brief-cell strong {
-  color: #111827;
-  font-weight: 700;
+.ops-brief-val {
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: transform 0.16s ease;
+}
+.ops-brief-cell.is-teal .ops-brief-val { color: #5eead4; }
+.ops-brief-cell.is-blue .ops-brief-val { color: #7dd3fc; }
+.ops-brief-cell.is-rose .ops-brief-val { color: #fda4af; }
+.ops-brief-cell.is-amber .ops-brief-val { color: #fcd34d; }
+
+.ops-brief-cell.is-teal:hover { background: rgba(20, 184, 166, 0.22); }
+.ops-brief-cell.is-blue:hover { background: rgba(14, 165, 233, 0.22); }
+.ops-brief-cell.is-rose:hover { background: rgba(244, 63, 94, 0.22); }
+.ops-brief-cell.is-amber:hover { background: rgba(245, 158, 11, 0.22); }
+.ops-brief-cell:hover .ops-brief-val {
+  transform: translateX(3px);
 }
 
 /* Alert Banner */
