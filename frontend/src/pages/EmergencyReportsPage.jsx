@@ -1,16 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   CloudRain,
+  Download,
   MountainSnow,
-  Pause,
-  Play,
   Plus,
-  RotateCcw,
+  RefreshCw,
   ShieldCheck,
   Siren,
+  Users,
   Waves,
+  X,
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -23,7 +24,7 @@ function getEmergencyVisual(em, idx) {
     return {
       theme: 'theme-crimson',
       anim: 'em-slide-right',
-      dirLabel: '← Slides from Right',
+      dirLabel: 'Priority Rescue',
       icon: Waves,
     };
   }
@@ -31,7 +32,7 @@ function getEmergencyVisual(em, idx) {
     return {
       theme: 'theme-violet',
       anim: 'em-slide-left',
-      dirLabel: 'Slides from Left →',
+      dirLabel: 'Detour Active',
       icon: Zap,
     };
   }
@@ -39,7 +40,7 @@ function getEmergencyVisual(em, idx) {
     return {
       theme: 'theme-amber',
       anim: 'em-slide-down',
-      dirLabel: 'Slides from Below ↑',
+      dirLabel: 'Weather Watch',
       icon: MountainSnow,
     };
   }
@@ -52,22 +53,27 @@ function getEmergencyVisual(em, idx) {
   };
 }
 
-const HOLD_SECONDS = 120; // 2 minutes hold after sliding in
-
 export function EmergenciesPage() {
   const { user } = useAuth();
   const [emergencies, setEmergencies] = useState([]);
   const [nodes, setNodes] = useState([]);
   const [form, setForm] = useState({ title: '', nodeId: 'MGN', severity: 'critical', affectedPopulation: 5000, prioritySupplies: 'Medicines, Dry Rations', notes: '' });
   const [msg, setMsg] = useState('');
-  const [animCycle, setAnimCycle] = useState(0);
-  const [autoReplay, setAutoReplay] = useState(true);
-  const [secondsLeft, setSecondsLeft] = useState(HOLD_SECONDS);
+  const [filterMode, setFilterMode] = useState('all'); // all | active | critical | resolved
+  const [affectedOpen, setAffectedOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState('');
 
   async function load() {
-    const [e, g] = await Promise.all([api.getEmergencies(), api.getGisNetwork(1)]);
-    setEmergencies(e.emergencies);
-    setNodes(g.nodes);
+    setRefreshing(true);
+    try {
+      const [e, g] = await Promise.all([api.getEmergencies(), api.getGisNetwork(1)]);
+      setEmergencies(e.emergencies || []);
+      setNodes(g.nodes || []);
+      setLastSynced(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   useEffect(() => {
@@ -75,30 +81,6 @@ export function EmergenciesPage() {
   }, []);
 
   useLiveRefresh(() => { load().catch(() => {}); }, 20000);
-
-  // Live 2-minute hold countdown: cards slide in on load, stay steady for 2 mins, then slide in again automatically
-  useEffect(() => {
-    if (!autoReplay) return undefined;
-    const ticker = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setAnimCycle((c) => c + 1);
-          return HOLD_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(ticker);
-  }, [autoReplay]);
-
-  function replayNow() {
-    setAnimCycle((c) => c + 1);
-    setSecondsLeft(HOLD_SECONDS);
-  }
-
-  const mm = Math.floor(secondsLeft / 60);
-  const ss = String(secondsLeft % 60).padStart(2, '0');
-  const holdProgressPct = Math.round(((HOLD_SECONDS - secondsLeft) / HOLD_SECONDS) * 100);
 
   const canManage = ['emergency_team', 'gov_authority', 'admin'].includes(user?.role);
 
@@ -112,100 +94,134 @@ export function EmergenciesPage() {
 
   async function setStatus(id, status) {
     await api.updateEmergency(id, { status });
+    setMsg(`Incident ${id} marked as ${status}.`);
     load();
+  }
+
+  function exportCsv() {
+    if (!emergencies.length) return;
+    const header = ['ID', 'Title', 'State', 'Severity', 'Status', 'AffectedPopulation', 'AssignedTeam', 'SafeCorridor'];
+    const rows = emergencies.map((e) => [
+      e.id,
+      `"${String(e.title || '').replace(/"/g, '""')}"`,
+      e.state,
+      e.severity,
+      e.status,
+      e.affectedPopulation || 0,
+      `"${String(e.assignedTeam || '').replace(/"/g, '""')}"`,
+      `"${(e.safeCorridor || []).join(' -> ')}"`,
+    ].join(','));
+    const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ner-emergencies-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const totalAffected = emergencies.reduce((s, e) => s + Number(e.affectedPopulation || 0), 0);
   const criticalCount = emergencies.filter((e) => e.severity === 'critical').length;
   const activeCount = emergencies.filter((e) => e.status !== 'resolved').length;
 
+  const visibleEmergencies = useMemo(() => {
+    if (filterMode === 'active') return emergencies.filter((e) => e.status !== 'resolved');
+    if (filterMode === 'critical') return emergencies.filter((e) => e.severity === 'critical');
+    if (filterMode === 'resolved') return emergencies.filter((e) => e.status === 'resolved');
+    return emergencies;
+  }, [emergencies, filterMode]);
+
   return (
     <div className="grid" style={{ gap: 16 }}>
-      {/* Attractive Emergency Ops Command Banner */}
+      {/* Clean Interactive Emergency Ops Command Banner */}
       <div className="em-banner" style={{ position: 'relative', overflow: 'hidden' }}>
         <div>
           <div className="flex items-center gap-2 text-xs" style={{ color: '#fda4af', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase' }}>
             <Siren size={14} /> Live Disaster Response &amp; Rescue Command
           </div>
           <h2 style={{ fontSize: 21, fontWeight: 800, marginTop: 3 }}>Emergency Response &amp; Rescue Logistics</h2>
-          <div className="text-xs" style={{ color: '#cbd5e1', marginTop: 2 }}>
-            Auto-slides on entry (Right · Left · Below) · Holds all 3 cards for <strong>2 min</strong> ·{' '}
-            <strong className="mono" style={{ color: '#fde047' }}>
-              {autoReplay ? `Next slide in ${mm}:${ss}` : 'Auto-cycle paused'}
-            </strong>
+          <div className="text-xs" style={{ color: '#cbd5e1', marginTop: 3 }}>
+            Click any live metric card to filter incidents or inspect affected population{lastSynced ? ` · Synced ${lastSynced}` : ''}
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="em-stat-pill">
+          <button
+            type="button"
+            className="em-stat-pill"
+            onClick={() => setFilterMode((m) => (m === 'active' ? 'all' : 'active'))}
+            style={{
+              cursor: 'pointer',
+              border: filterMode === 'active' ? '2px solid #5eead4' : undefined,
+              background: filterMode === 'active' ? 'rgba(20,184,166,0.28)' : undefined,
+            }}
+            title="Click to filter Active Alerts"
+          >
             <strong>{activeCount}</strong>
-            <span>Active Alerts</span>
-          </div>
-          <div className="em-stat-pill">
+            <span>Active Alerts {filterMode === 'active' ? '✓' : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            className="em-stat-pill"
+            onClick={() => setFilterMode((m) => (m === 'critical' ? 'all' : 'critical'))}
+            style={{
+              cursor: 'pointer',
+              border: filterMode === 'critical' ? '2px solid #fb7185' : undefined,
+              background: filterMode === 'critical' ? 'rgba(225,29,72,0.32)' : undefined,
+            }}
+            title="Click to filter Critical Alerts"
+          >
             <strong style={{ color: '#fda4af' }}>{criticalCount}</strong>
-            <span>Critical</span>
-          </div>
-          <div className="em-stat-pill">
+            <span>Critical {filterMode === 'critical' ? '✓' : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            className="em-stat-pill"
+            onClick={() => setAffectedOpen(true)}
+            style={{ cursor: 'pointer' }}
+            title="Click to open Affected Population Breakdown"
+          >
             <strong style={{ color: '#fde047' }}>~{totalAffected.toLocaleString()}</strong>
-            <span>Affected</span>
-          </div>
-          <div className="em-stat-pill" style={{ background: 'rgba(16,185,129,0.2)', borderColor: 'rgba(52,211,153,0.45)' }}>
-            <strong className="mono" style={{ color: '#6ee7b7' }}>{mm}:{ss}</strong>
-            <span>Hold Timer</span>
-          </div>
+            <span>Affected →</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ background: 'rgba(255,255,255,0.14)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)', fontWeight: 700, borderRadius: 999 }}
+            onClick={() => load().catch(() => {})}
+            disabled={refreshing}
+          >
+            <RefreshCw size={13} className={refreshing ? 'hl-spin' : ''} /> {refreshing ? 'Syncing…' : 'Refresh'}
+          </button>
+
           <button
             type="button"
             className="btn btn-sm"
             style={{ background: '#ffffff', color: '#0f172a', fontWeight: 700, borderRadius: 999 }}
-            onClick={replayNow}
+            onClick={exportCsv}
           >
-            <RotateCcw size={13} /> Replay Slide
+            <Download size={13} /> Export CSV
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{
-              background: autoReplay ? '#10b981' : 'rgba(255,255,255,0.14)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.28)',
-              fontWeight: 700,
-              borderRadius: 999,
-            }}
-            onClick={() => setAutoReplay((v) => !v)}
-          >
-            {autoReplay ? <Pause size={13} /> : <Play size={13} />}
-            {autoReplay ? 'Live 2m ON' : 'Paused'}
-          </button>
-        </div>
-
-        {/* Smooth 2-minute cycle progress indicator along bottom of banner */}
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 4,
-            background: 'rgba(255,255,255,0.14)',
-          }}
-        >
-          <div
-            style={{
-              width: `${holdProgressPct}%`,
-              height: '100%',
-              background: 'linear-gradient(90deg, #34d399, #fde047, #fb7185)',
-              transition: 'width 0.9s linear',
-            }}
-          />
         </div>
       </div>
+
+      {filterMode !== 'all' && (
+        <div className="flex items-center justify-between" style={{ padding: '8px 14px', borderRadius: 10, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 12.5 }}>
+          <span>Showing <strong>{visibleEmergencies.length}</strong> incident{visibleEmergencies.length === 1 ? '' : 's'} filtered by <strong>{filterMode}</strong>.</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setFilterMode('all')}>Show All ({emergencies.length})</button>
+        </div>
+      )}
 
       {msg && <div style={{ padding: '10px 14px', borderRadius: 9, background: '#dcfce7', color: '#15803d', fontSize: 13, fontWeight: 600 }}>{msg}</div>}
 
       <div className="grid grid-main-side">
-        <div key={animCycle} className="em-list-clip">
-          {emergencies.map((em, idx) => {
+        <div className="em-list-clip">
+          {visibleEmergencies.length === 0 ? (
+            <div className="card card-pad muted" style={{ textAlign: 'center' }}>No emergency alerts match this filter.</div>
+          ) : visibleEmergencies.map((em, idx) => {
             const vis = getEmergencyVisual(em, idx);
             const Icon = vis.icon;
             return (
@@ -296,6 +312,55 @@ export function EmergenciesPage() {
           )}
         </div>
       </div>
+
+      {/* Interactive Affected Population Breakdown Modal */}
+      {affectedOpen && (
+        <div className="modal-backdrop" style={{ zIndex: 150 }} onClick={() => setAffectedOpen(false)}>
+          <div className="modal-box" style={{ maxWidth: 580 }} onClick={(e) => e.stopPropagation()}>
+            <div className="card-header" style={{ background: 'linear-gradient(125deg, #450a0a 0%, #991b1b 100%)', color: '#ffffff', borderBottom: '3px solid #fde047' }}>
+              <div className="card-title" style={{ color: '#ffffff' }}>
+                <Users size={17} /> Affected Population Breakdown (~{totalAffected.toLocaleString()})
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#ffffff' }} onClick={() => setAffectedOpen(false)} aria-label="Close modal">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="card-pad grid" style={{ gap: 11, maxHeight: '68vh', overflowY: 'auto' }}>
+              {[...emergencies]
+                .sort((a, b) => Number(b.affectedPopulation || 0) - Number(a.affectedPopulation || 0))
+                .map((em) => {
+                  const pop = Number(em.affectedPopulation || 0);
+                  const pct = totalAffected ? Math.round((pop / totalAffected) * 100) : 0;
+                  return (
+                    <div key={em.id} style={{ padding: 12, borderRadius: 11, border: '1px solid #fecaca', background: '#fef2f2', display: 'grid', gap: 6 }}>
+                      <div className="flex justify-between items-center gap-2 flex-wrap">
+                        <div>
+                          <span className="mono text-xs" style={{ color: '#991b1b', fontWeight: 700 }}>{em.id} · {em.state}</span>
+                          <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>{em.title}</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong style={{ fontSize: 16, color: '#b91c1c' }}>~{pop.toLocaleString()}</strong>
+                          <div className="text-xs muted">{pct}% of total</div>
+                        </div>
+                      </div>
+                      <div className="progress-track">
+                        <div className="progress-fill" style={{ width: `${pct}%`, background: em.severity === 'critical' ? '#dc2626' : '#ea580c' }} />
+                      </div>
+                      <div className="flex justify-between items-center gap-2 text-xs muted">
+                        <span>Team: <strong>{em.assignedTeam || 'Pending'}</strong></span>
+                        <span>Supplies: {(em.prioritySupplies || []).join(', ')}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setAffectedOpen(false)}>Close</button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={exportCsv}><Download size={13} /> Export CSV</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
