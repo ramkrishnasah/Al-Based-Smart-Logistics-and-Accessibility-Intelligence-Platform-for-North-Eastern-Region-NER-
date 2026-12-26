@@ -25,6 +25,7 @@ import {
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import PublicNavbar from '../components/PublicNavbar';
+import HeroLiveModal from '../components/HeroLiveModal';
 import useLiveRefresh from '../hooks/useLiveRefresh';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
@@ -166,6 +167,8 @@ export default function HomePage() {
   const [heroDrag, setHeroDrag] = useState(null);
   const [heroLight, setHeroLight] = useState({ x: 68, y: 40 });
   const [hdModalOpen, setHdModalOpen] = useState(false);
+  const [liveStatModal, setLiveStatModal] = useState(null); // 'states'|'corridors'|'fleet'|'access'|null
+  const [lastSyncedTime, setLastSyncedTime] = useState('');
   const [heroPreset, setHeroPreset] = useState('orbit'); // orbit | left | center | right
   const [heroSlide, setHeroSlide] = useState(0);
   const [prevHeroSlide, setPrevHeroSlide] = useState(null);
@@ -246,20 +249,25 @@ export default function HomePage() {
   }
 
   const loadLive = useCallback(() => {
-    api
-      .getOverview(1)
-      .then((d) => {
-        setOverview(d);
-        setNotifications(d.notifications || []);
-      })
-      .catch(() => {});
-    api
-      .getGisNetwork(1)
-      .then((g) => {
-        setNodes(g.nodes || []);
-        setEdges(g.edges || []);
-      })
-      .catch(() => {});
+    return Promise.all([
+      api
+        .getOverview(1)
+        .then((d) => {
+          setOverview(d);
+          setNotifications(d.notifications || []);
+          setLastSyncedTime(
+            new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          );
+        })
+        .catch(() => {}),
+      api
+        .getGisNetwork(1)
+        .then((g) => {
+          setNodes(g.nodes || []);
+          setEdges(g.edges || []);
+        })
+        .catch(() => {}),
+    ]);
   }, []);
 
   useEffect(() => {
@@ -269,7 +277,7 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useLiveRefresh(loadLive, 20000);
+  useLiveRefresh(loadLive, 10000);
 
   async function runRouteSearch(f = from, t = to, m = routeMode) {
     if (!f || !t || f === t) return;
@@ -499,23 +507,63 @@ export default function HomePage() {
               </button>
             </div>
 
-            <div className="gov-hero-stats">
-              <div className="gov-hero-stat">
+            <div className="gov-hero-stats" role="group" aria-label="Live regional statistics">
+              <button
+                type="button"
+                className="gov-hero-stat is-live"
+                onClick={() => setLiveStatModal('states')}
+                title="View live 8-state connectivity breakdown"
+              >
+                <span className="gov-stat-live-row">
+                  <span className="gov-stat-dot" />
+                  <small>LIVE</small>
+                </span>
                 <strong>{overview?.kpis?.totalStates ?? '—'}</strong>
                 <span>NER States</span>
-              </div>
-              <div className="gov-hero-stat">
+                <em>View states →</em>
+              </button>
+              <button
+                type="button"
+                className="gov-hero-stat is-live"
+                onClick={() => setLiveStatModal('corridors')}
+                title="Inspect all live mapped corridors & closures"
+              >
+                <span className="gov-stat-live-row">
+                  <span className="gov-stat-dot" />
+                  <small>{overview ? `${overview.kpis.blockedRoads} blocked` : 'LIVE'}</small>
+                </span>
                 <strong>{overview?.kpis?.totalRoads ?? '—'}</strong>
                 <span>Corridors Mapped</span>
-              </div>
-              <div className="gov-hero-stat">
+                <em>Check roads →</em>
+              </button>
+              <button
+                type="button"
+                className="gov-hero-stat is-live"
+                onClick={() => setLiveStatModal('fleet')}
+                title="Open live fleet tracker & GPS ping"
+              >
+                <span className="gov-stat-live-row">
+                  <span className="gov-stat-dot" />
+                  <small>GPS</small>
+                </span>
                 <strong>{overview ? `${overview.kpis.activeVehicles}/${overview.kpis.totalVehicles}` : '—'}</strong>
                 <span>Active Fleet</span>
-              </div>
-              <div className="gov-hero-stat">
+                <em>Track fleet →</em>
+              </button>
+              <button
+                type="button"
+                className="gov-hero-stat is-live"
+                onClick={() => setLiveStatModal('access')}
+                title="Open live accessibility score ranking"
+              >
+                <span className="gov-stat-live-row">
+                  <span className="gov-stat-dot" />
+                  <small>{lastSyncedTime ? lastSyncedTime : 'LIVE'}</small>
+                </span>
                 <strong>{overview ? `${overview.kpis.avgAccessScore}/100` : '—'}</strong>
                 <span>Avg Access Score</span>
-              </div>
+                <em>View ranking →</em>
+              </button>
             </div>
           </div>
 
@@ -531,6 +579,18 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Live Interactive Hero Stat Drill-Down Modal */}
+      {liveStatModal && (
+        <HeroLiveModal
+          type={liveStatModal}
+          onClose={() => setLiveStatModal(null)}
+          overview={overview}
+          nodes={nodes}
+          edges={edges}
+          onDataUpdated={loadLive}
+        />
+      )}
 
       {/* Full HD Uncropped Lightbox Modal */}
       {hdModalOpen && (
