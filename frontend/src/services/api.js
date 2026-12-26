@@ -110,4 +110,7 @@ export const api = {
   submitFeedback: (payload) => request('/citizen/feedback', { method: 'POST', body: payload }),
   reportCitizenEmergency: (payload) => request('/citizen/emergency', { method: 'POST', body: payload }),
   updateCitizenProfile: (payload) => request('/citizen/profile', { method: 'PATCH', body: payload }),
+
+  submitContact: (payload) => request('/contact', { method: 'POST', body: payload }),
+  applyCareer: (payload) => request('/careers/apply', { method: 'POST', body: payload }),
 };

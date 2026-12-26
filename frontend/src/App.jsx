@@ -26,6 +26,9 @@ import DeploymentPage from './pages/DeploymentPage';
 import RoadmapPage from './pages/RoadmapPage';
 import InteractiveLabPage from './pages/InteractiveLabPage';
 import { ProfilePage, SettingsPage } from './pages/ProfileSettingsPage';
+import AboutPage from './pages/AboutPage';
+import ContactPage from './pages/ContactPage';
+import CareerPage from './pages/CareerPage';
 
 function MainApp() {
   const { loading } = useAuth();
@@ -173,6 +176,10 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/career" element={<CareerPage />} />
+          <Route path="/careers" element={<Navigate to="/career" replace />} />
           <Route path="/login" element={<LoginPage initialMode="login" />} />
           <Route path="/register" element={<LoginPage initialMode="register" />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

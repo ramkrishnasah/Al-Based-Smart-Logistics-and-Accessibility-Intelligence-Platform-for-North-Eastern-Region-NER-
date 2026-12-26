@@ -1,18 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
-  Bell,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
-  FileBarChart2,
-  Home,
-  LayoutDashboard,
-  LogOut,
-  MapPin,
   Maximize2,
   Navigation,
   Package,
@@ -22,17 +15,16 @@ import {
   RotateCw,
   Route,
   Search,
-  Settings,
   ShieldAlert,
   Siren,
   TrendingUp,
   Truck,
-  User,
   Warehouse,
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import PublicNavbar from '../components/PublicNavbar';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
 import SiteFooter from '../components/SiteFooter';
@@ -117,17 +109,6 @@ function Module3DCard({ m, index }) {
   );
 }
 
-const ROLE_DASHBOARD_ROUTES = {
-  admin: '/super-admin/dashboard',
-  gov_authority: '/central/dashboard',
-  accessibility_officer: '/accessibility/dashboard',
-  emergency_team: '/emergency/dashboard',
-  logistics_manager: '/logistics/dashboard',
-  warehouse_manager: '/warehouse/dashboard',
-  driver: '/driver/dashboard',
-  citizen: '/citizen/dashboard',
-};
-
 const HERO_SLIDES = [
   {
     src: '/images/ner-hero-command-hd.jpg',
@@ -157,112 +138,10 @@ const HERO_SLIDES = [
   },
 ];
 
-const SERVICE_LINKS = [
-  { to: '/dashboard', label: 'Command Center', Icon: TrendingUp },
-  { to: '/map', label: 'AI Route Optimization', Icon: Route },
-  { to: '/shipments', label: 'Fleet & Shipments', Icon: Truck },
-  { to: '/risk-ai', label: 'Disaster Risk AI', Icon: ShieldAlert },
-  { to: '/accessibility', label: 'Accessibility Intel', Icon: Compass },
-  { to: '/warehouse', label: 'Warehouse & Stock', Icon: Warehouse },
-  { to: '/emergencies', label: 'Emergency Ops', Icon: AlertTriangle },
-  { to: '/rbac', label: 'Role Hierarchy & RBAC', Icon: User },
-];
-
-const SERVICE_COLORS = [
-  { fg: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe', glow: 'rgba(29, 78, 216, 0.35)' },
-  { fg: '#0f766e', bg: '#f0fdfa', border: '#99f6e4', glow: 'rgba(15, 118, 110, 0.35)' },
-  { fg: '#0284c7', bg: '#f0f9ff', border: '#bae6fd', glow: 'rgba(2, 132, 199, 0.35)' },
-  { fg: '#e11d48', bg: '#fff1f2', border: '#fecdd3', glow: 'rgba(225, 29, 72, 0.35)' },
-  { fg: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0', glow: 'rgba(22, 163, 74, 0.35)' },
-  { fg: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe', glow: 'rgba(124, 58, 237, 0.35)' },
-  { fg: '#ea580c', bg: '#fff7ed', border: '#fed7aa', glow: 'rgba(234, 88, 12, 0.35)' },
-  { fg: '#c026d3', bg: '#fdf4ff', border: '#f5d0fe', glow: 'rgba(192, 38, 211, 0.35)' },
-];
-
 export default function HomePage() {
-  const { user, roleMeta, logout, openAuthDrawer } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [servicesOpen, setServicesOpen] = useState(false);
-  const [serviceTick, setServiceTick] = useState(0);
-  const servicesWrapRef = useRef(null);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [quickTrackOpen, setQuickTrackOpen] = useState(false);
-  const profileWrapRef = useRef(null);
-  const profileCloseTimer = useRef(null);
-
-  const openProfileMenu = () => {
-    if (profileCloseTimer.current) {
-      clearTimeout(profileCloseTimer.current);
-      profileCloseTimer.current = null;
-    }
-    setProfileOpen(true);
-  };
-
-  const scheduleCloseProfileMenu = () => {
-    if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
-    profileCloseTimer.current = setTimeout(() => {
-      setProfileOpen(false);
-    }, 150);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!profileOpen) return undefined;
-    const onOutside = (e) => {
-      if (profileWrapRef.current && !profileWrapRef.current.contains(e.target)) {
-        setProfileOpen(false);
-      }
-    };
-    const onEsc = (e) => {
-      if (e.key === 'Escape') setProfileOpen(false);
-    };
-    document.addEventListener('mousedown', onOutside);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onOutside);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [profileOpen]);
-
-  const userDashboardRoute = user
-    ? ROLE_DASHBOARD_ROUTES[user.role] || roleMeta?.homeRoute || '/dashboard'
-    : '/dashboard';
-  const userInitials = (user?.name || 'U')
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-  const userAccent = roleMeta?.color || '#0f766e';
-  useEffect(() => {
-    if (!servicesOpen) return undefined;
-    const timer = setInterval(() => {
-      setServiceTick((t) => t + 1);
-    }, 1000);
-    const onOutsideClick = (e) => {
-      if (servicesWrapRef.current && !servicesWrapRef.current.contains(e.target)) {
-        setServicesOpen(false);
-      }
-    };
-    const onEsc = (e) => {
-      if (e.key === 'Escape') setServicesOpen(false);
-    };
-    document.addEventListener('mousedown', onOutsideClick);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('mousedown', onOutsideClick);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [servicesOpen]);
-
-  const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [overview, setOverview] = useState(null);
   const [nodes, setNodes] = useState([]);
@@ -416,7 +295,6 @@ export default function HomePage() {
     setNotifications((list) => list.map((n) => ({ ...n, read: true })));
   }
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
   const nodeName = (id) => nodes.find((n) => n.id === id)?.name || id;
   const alertRoads = edges.filter((e) => e.status === 'blocked' || e.risk?.level === 'high').slice(0, 4);
 
@@ -503,288 +381,11 @@ export default function HomePage() {
 
   return (
     <div className="gov-page">
-      {/* Clean White Header Bar */}
-      <header className="gov-header">
-        <div className="gov-wrap gov-header-inner">
-          <div className="gov-brand-group">
-            <div className="gov-ministry-block">
-              <svg width="32" height="36" viewBox="0 0 36 42" fill="none" aria-hidden="true">
-                <circle cx="18" cy="14" r="9" stroke="#1e293b" strokeWidth="1.6" fill="#f8fafc" />
-                <circle cx="18" cy="14" r="4" fill="#1e293b" />
-                <rect x="11" y="25" width="14" height="5" rx="1.5" fill="#1e293b" />
-                <path d="M9 33h18" stroke="#1e293b" strokeWidth="2.2" strokeLinecap="round" />
-                <text x="18" y="40" textAnchor="middle" fontSize="6" fontWeight="700" fill="#1e293b">NER</text>
-              </svg>
-              <div className="gov-ministry-text">
-                Government Portal Concept
-                <span>North Eastern Region Development</span>
-              </div>
-            </div>
-
-            <div className="gov-vdivider" />
-
-            <Link to="/" className="gov-app-brand">
-              <svg width="46" height="34" viewBox="0 0 58 40" fill="none" aria-hidden="true">
-                <path d="M4 32L20 9L31 23L39 14L54 32" stroke="#0d3b66" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M10 34C22 28 30 22 48 14" stroke="#14b8a6" strokeWidth="3" strokeLinecap="round" />
-                <path d="M15 36C27 32 34 26 52 24" stroke="#1459b8" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-              <div>
-                <div className="gov-app-title">NER SmartLogistics &amp;</div>
-                <div className="gov-app-sub">Accessibility Intelligence Platform</div>
-              </div>
-            </Link>
-          </div>
-
-          <nav className="gov-nav" aria-label="Primary Navigation">
-            <Link to="/" className="gov-nav-home">
-              <Home size={15} /> Home
-            </Link>
-
-            <a href="#about-platform" className="gov-nav-link">About</a>
-
-            <div ref={servicesWrapRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className={`gov-nav-link ${servicesOpen ? 'gov-nav-services-active' : ''}`}
-                aria-expanded={servicesOpen}
-                onClick={() => {
-                  setServicesOpen((o) => {
-                    if (!o) setServiceTick(0);
-                    return !o;
-                  });
-                }}
-              >
-                Services
-                <ChevronDown
-                  size={14}
-                  style={{
-                    transition: 'transform 0.25s ease',
-                    transform: servicesOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  }}
-                />
-              </button>
-              {servicesOpen && (
-                <div className="gov-dropdown gov-dropdown-live" role="menu">
-                  <div className="gov-dropdown-head">
-                    <span>Platform Services</span>
-                    <span className="gov-dropdown-live-badge">
-                      <span className="gov-svc-blink-dot" /> Live
-                    </span>
-                  </div>
-                  {SERVICE_LINKS.map((item, idx) => {
-                    const SvcIcon = item.Icon;
-                    const theme = SERVICE_COLORS[(idx + serviceTick) % SERVICE_COLORS.length];
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        role="menuitem"
-                        className="gov-svc-item"
-                        style={{
-                          '--svc-idx': idx,
-                          '--svc-fg': theme.fg,
-                          '--svc-bg': theme.bg,
-                          '--svc-border': theme.border,
-                          '--svc-glow': theme.glow,
-                        }}
-                        onClick={() => setServicesOpen(false)}
-                      >
-                        <span className="gov-svc-icon">
-                          <SvcIcon size={14} />
-                        </span>
-                        <span className="gov-svc-label">{item.label}</span>
-                        <span className="gov-svc-blink-dot" aria-hidden="true" />
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <Link to="/map" className="gov-nav-link">
-              <MapPin size={15} /> GIS Map
-            </Link>
-
-            <div className="gov-nav-sep" />
-
-            <button
-              type="button"
-              className="gov-nav-icon-btn is-teal"
-              onClick={() => setQuickTrackOpen(true)}
-              title="Quick Track Parcel (Live)"
-              aria-label="Quick Track Parcel"
-            >
-              <Package size={16} />
-            </button>
-
-            <Link
-              to="/emergency/dashboard"
-              className="gov-nav-icon-btn is-crimson"
-              title="Emergency Alerts & Rescue Ops"
-              aria-label="Emergency Alerts"
-            >
-              <AlertTriangle size={16} />
-              {(overview?.kpis?.activeEmergencies ?? 0) > 0 && (
-                <span className="gov-icon-badge">{overview.kpis.activeEmergencies}</span>
-              )}
-            </Link>
-
-            <Link
-              to="/reports"
-              className="gov-nav-icon-btn is-blue"
-              title="Road Reports & Analytics"
-              aria-label="Road Reports"
-            >
-              <FileBarChart2 size={16} />
-            </Link>
-
-            <button
-              type="button"
-              className="gov-bell-btn"
-              onClick={() => setNotifOpen((o) => !o)}
-              title="Notifications"
-              aria-label="Notifications"
-            >
-              <Bell size={16} />
-              {unreadCount > 0 && <span className="gov-bell-badge">{unreadCount}</span>}
-            </button>
-
-            {!user ? (
-              <button
-                type="button"
-                className="gov-login-btn"
-                onClick={() => openAuthDrawer('login')}
-              >
-                <User size={15} /> Login
-              </button>
-            ) : (
-              <div
-                ref={profileWrapRef}
-                className="gov-profile-wrap"
-                onMouseEnter={openProfileMenu}
-                onMouseLeave={scheduleCloseProfileMenu}
-              >
-                <button
-                  type="button"
-                  className={`gov-profile-btn ${profileOpen ? 'is-open' : ''}`}
-                  style={{ '--prof-col': userAccent }}
-                  aria-haspopup="menu"
-                  aria-expanded={profileOpen}
-                  aria-label="Open profile menu"
-                  onClick={() => setProfileOpen((o) => !o)}
-                >
-                  <span className="gov-profile-avatar">
-                    <User size={16} />
-                  </span>
-                  <span className="gov-profile-online" aria-hidden="true" />
-                </button>
-
-                {profileOpen && (
-                  <div
-                    className="gov-profile-card"
-                    role="menu"
-                    onMouseEnter={openProfileMenu}
-                    onMouseLeave={scheduleCloseProfileMenu}
-                  >
-                    <div className="gov-profile-card-head">
-                      <span className="gov-profile-card-avatar" style={{ background: userAccent }}>
-                        {userInitials}
-                      </span>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="gov-profile-name">{user.name}</div>
-                        <div className="gov-profile-email">{user.email}</div>
-                        <span
-                          className="gov-profile-role-pill"
-                          style={{ color: userAccent, borderColor: `${userAccent}40`, background: `${userAccent}12` }}
-                        >
-                          {user.customRole || roleMeta?.label || roleMeta?.short || user.role}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="gov-profile-menu-list">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="gov-profile-item"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          navigate(userDashboardRoute);
-                        }}
-                      >
-                        <span className="gov-profile-item-ico" style={{ color: userAccent, background: `${userAccent}14` }}>
-                          <LayoutDashboard size={15} />
-                        </span>
-                        <span className="gov-profile-item-text">
-                          <strong>Dashboard</strong>
-                          <small>{roleMeta?.short || user.role} portal</small>
-                        </span>
-                        <ArrowRight size={13} className="gov-profile-arrow" />
-                      </button>
-
-                      <Link
-                        to="/settings"
-                        role="menuitem"
-                        className="gov-profile-item"
-                        onClick={() => setProfileOpen(false)}
-                      >
-                        <span className="gov-profile-item-ico" style={{ color: '#475569', background: '#f1f5f9' }}>
-                          <Settings size={15} />
-                        </span>
-                        <span className="gov-profile-item-text">
-                          <strong>Profile Settings</strong>
-                          <small>Account &amp; preferences</small>
-                        </span>
-                        <ArrowRight size={13} className="gov-profile-arrow" />
-                      </Link>
-                    </div>
-
-                    <div className="gov-profile-card-foot">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="gov-profile-logout"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          logout();
-                          navigate('/');
-                        }}
-                      >
-                        <LogOut size={15} /> Logout
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {notifOpen && (
-              <div className="popover" style={{ top: 52, right: 0 }}>
-                <div className="card-header" style={{ padding: '11px 14px' }}>
-                  <strong style={{ fontSize: 13 }}>Notifications ({unreadCount})</strong>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={markAllRead}>Mark all read</button>
-                </div>
-                <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                  {notifications.length === 0 ? (
-                    <div className="card-pad muted text-sm">No notifications.</div>
-                  ) : (
-                    notifications.map((n) => (
-                      <div key={n.id} style={{ padding: '10px 14px', borderBottom: '1px solid #f1f5f9', background: n.read ? '#fff' : '#eff6ff' }}>
-                        <div className="flex justify-between items-center gap-2">
-                          <strong style={{ fontSize: 12.5 }}>{n.title}</strong>
-                          <span className={`badge ${n.type === 'danger' ? 'badge-red' : n.type === 'warning' ? 'badge-amber' : 'badge-blue'}`}>{n.type}</span>
-                        </div>
-                        <div className="muted text-xs" style={{ marginTop: 3 }}>{n.message}</div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </nav>
-        </div>
-      </header>
+      <PublicNavbar
+        overview={overview}
+        notifications={notifications}
+        onNotificationsRead={markAllRead}
+      />
 
       {/* Interactive 3D Rotational HD AI Command Center Hero Banner */}
       <section
@@ -923,95 +524,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* Live Quick-Track Modal triggered from Navbar Package Icon */}
-      {quickTrackOpen && (
-        <div className="modal-backdrop" style={{ zIndex: 140 }} onClick={() => setQuickTrackOpen(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
-            <div className="card-header" style={{ background: '#0f766e', color: '#fff', borderBottom: 'none' }}>
-              <div className="card-title" style={{ color: '#fff' }}>
-                <Package size={17} /> Quick Track Parcel
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ color: '#ffffff' }}
-                onClick={() => setQuickTrackOpen(false)}
-                aria-label="Close quick track"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="card-pad grid" style={{ gap: 12 }}>
-              <div className="flex gap-2">
-                <input
-                  className="input mono"
-                  value={trackCode}
-                  onChange={(e) => setTrackCode(e.target.value)}
-                  placeholder="Enter ID (e.g. SHP-101)"
-                  onKeyDown={(e) => e.key === 'Enter' && runTrackSearch(trackCode)}
-                />
-                <button type="button" className="btn btn-primary" onClick={() => runTrackSearch(trackCode)}>
-                  <Search size={14} /> Track
-                </button>
-              </div>
-              <div className="flex gap-1 flex-wrap">
-                {['SHP-101', 'SHP-102', 'NER-MED-103', 'SHP-106'].map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    style={{ fontSize: 11, padding: '3px 8px' }}
-                    onClick={() => {
-                      setTrackCode(id);
-                      runTrackSearch(id);
-                    }}
-                  >
-                    {id}
-                  </button>
-                ))}
-              </div>
-              {trackErr && <div className="alert-banner">{trackErr}</div>}
-              {tracked && (
-                <div style={{ padding: 13, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                  <div className="flex justify-between items-center gap-2">
-                    <div>
-                      <div className="mono text-xs muted">{tracked.id} · {tracked.trackingCode}</div>
-                      <strong style={{ fontSize: 14 }}>{tracked.title}</strong>
-                    </div>
-                    <span className={`badge ${tracked.status === 'delivered' ? 'badge-green' : tracked.status === 'delayed' ? 'badge-amber' : 'badge-blue'}`}>
-                      {(tracked.status || 'pending').replace('_', ' ')}
-                    </span>
-                  </div>
-                  <div className="text-sm" style={{ marginTop: 8 }}>
-                    Route: <strong>{(tracked.routePathNames || []).join(' → ')}</strong>
-                  </div>
-                  <div className="text-xs muted" style={{ marginTop: 3 }}>
-                    Driver: {tracked.driverName || 'Assigned soon'}
-                  </div>
-                  <div className="progress-track" style={{ marginTop: 10 }}>
-                    <div className="progress-fill" style={{ width: `${tracked.progressPct || 0}%`, background: '#0f766e' }} />
-                  </div>
-                  <div className="text-xs muted" style={{ marginTop: 4 }}>{tracked.progressPct || 0}% completed</div>
-                </div>
-              )}
-              <div className="flex justify-end gap-2">
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setQuickTrackOpen(false)}>Close</button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    setQuickTrackOpen(false);
-                    navigate('/citizen/dashboard');
-                  }}
-                >
-                  Open Full Portal <ArrowRight size={13} />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Full HD Uncropped Lightbox Modal */}
       {hdModalOpen && (

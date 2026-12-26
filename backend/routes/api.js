@@ -1562,4 +1562,118 @@ router.patch('/citizen/profile', authRequired, (req, res) => {
   res.json({ user: sanitizeUser(user) });
 });
 
+// ---------- Public Contact & Career Endpoints (MongoDB Atlas Persisted) ----------
+router.post('/contact', (req, res) => {
+  const { name = '', email = '', phone = '', state = 'Assam', topic = 'General Support', message = '' } = req.body || {};
+  const cleanName = String(name).trim();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanMsg = String(message).trim();
+  if (cleanName.length < 2) {
+    return res.status(400).json({ message: 'Please enter your full name.' });
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return res.status(400).json({ message: 'Please enter a valid email address.' });
+  }
+  if (cleanMsg.length < 10) {
+    return res.status(400).json({ message: 'Please enter a message (at least 10 characters).' });
+  }
+  const store = loadStore();
+  if (!Array.isArray(store.contactMessages)) store.contactMessages = [];
+  const entry = {
+    id: nextId('MSG', store.contactMessages),
+    name: cleanName.slice(0, 80),
+    email: cleanEmail.slice(0, 120),
+    phone: String(phone || '').trim().slice(0, 24),
+    state: String(state || 'Assam').trim().slice(0, 60),
+    topic: String(topic || 'General Support').trim().slice(0, 60),
+    message: cleanMsg.slice(0, 1200),
+    status: 'received',
+    createdAt: new Date().toISOString(),
+  };
+  store.contactMessages.unshift(entry);
+  store.notifications.unshift({
+    id: nextId('NTF', store.notifications),
+    type: 'info',
+    title: `Contact Desk: ${entry.topic} (${entry.state})`,
+    message: `${entry.name} (${entry.email}) — ${entry.message.slice(0, 100)}`,
+    targetRoles: ['admin', 'gov_authority'],
+    read: false,
+    timestamp: entry.createdAt,
+  });
+  logAudit(store, entry.name, 'CONTACT_INQUIRY', `Submitted ${entry.id}: ${entry.topic} (${entry.state})`);
+  saveStore(store);
+  return res.status(201).json({
+    inquiry: entry,
+    message: 'Your message has been received by the Regional Operations Desk.',
+  });
+});
+
+router.get('/admin/contact-messages', authRequired, requireRoles('admin', 'gov_authority'), (_req, res) => {
+  const store = loadStore();
+  res.json({ messages: store.contactMessages || [] });
+});
+
+router.post('/careers/apply', (req, res) => {
+  const {
+    roleId = '',
+    roleTitle = '',
+    name = '',
+    email = '',
+    phone = '',
+    state = 'Assam',
+    experience = '',
+    portfolioUrl = '',
+    coverNote = '',
+  } = req.body || {};
+  const cleanName = String(name).trim();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanRole = String(roleTitle).trim();
+  if (!cleanRole) {
+    return res.status(400).json({ message: 'Please select a role to apply for.' });
+  }
+  if (cleanName.length < 2) {
+    return res.status(400).json({ message: 'Please enter your full name.' });
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return res.status(400).json({ message: 'Please enter a valid email address.' });
+  }
+  const store = loadStore();
+  if (!Array.isArray(store.careerApplications)) store.careerApplications = [];
+  const application = {
+    id: nextId('APP', store.careerApplications),
+    roleId: String(roleId || 'OPEN').trim().slice(0, 32),
+    roleTitle: cleanRole.slice(0, 100),
+    name: cleanName.slice(0, 80),
+    email: cleanEmail.slice(0, 120),
+    phone: String(phone || '').trim().slice(0, 24),
+    state: String(state || 'Assam').trim().slice(0, 60),
+    experience: String(experience || '0-2 years').trim().slice(0, 40),
+    portfolioUrl: String(portfolioUrl || '').trim().slice(0, 240),
+    coverNote: String(coverNote || '').trim().slice(0, 1200),
+    status: 'submitted',
+    createdAt: new Date().toISOString(),
+  };
+  store.careerApplications.unshift(application);
+  store.notifications.unshift({
+    id: nextId('NTF', store.notifications),
+    type: 'info',
+    title: `Career Application: ${application.roleTitle}`,
+    message: `${application.name} (${application.state}, ${application.experience}) applied via Careers portal.`,
+    targetRoles: ['admin'],
+    read: false,
+    timestamp: application.createdAt,
+  });
+  logAudit(store, application.name, 'CAREER_APPLY', `Applied for ${application.roleTitle} (${application.id})`);
+  saveStore(store);
+  return res.status(201).json({
+    application,
+    message: `Application received for ${application.roleTitle}. Our team will follow up shortly.`,
+  });
+});
+
+router.get('/admin/career-applications', authRequired, requireRoles('admin'), (_req, res) => {
+  const store = loadStore();
+  res.json({ applications: store.careerApplications || [] });
+});
+
 module.exports = router;
