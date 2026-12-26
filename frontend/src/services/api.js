@@ -113,4 +113,12 @@ export const api = {
 
   submitContact: (payload) => request('/contact', { method: 'POST', body: payload }),
   applyCareer: (payload) => request('/careers/apply', { method: 'POST', body: payload }),
+  getPublicContent: () => request('/public/content'),
+  getCareerRoles: () => request('/careers/roles'),
+  createCareerRole: (payload) => request('/admin/careers/roles', { method: 'POST', body: payload }),
+  deleteCareerRole: (id) => request(`/admin/careers/roles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getOffices: () => request('/offices'),
+  getFaqs: () => request('/faqs'),
+  getContactMessages: () => request('/admin/contact-messages'),
+  getCareerApplications: () => request('/admin/career-applications'),
 };

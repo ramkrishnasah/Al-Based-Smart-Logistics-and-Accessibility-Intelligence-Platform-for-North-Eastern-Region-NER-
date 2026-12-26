@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { useAuth } from '../context/AuthContext';
 import { ScoreRing } from '../components/Charts';
 
@@ -43,6 +44,8 @@ export default function WarehousePage() {
     load().catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLiveRefresh(() => { load().catch(() => {}); }, 20000);
 
   const visibleWarehouses = stateFilter === 'All' ? warehouses : warehouses.filter((w) => w.state === stateFilter);
   const wh = warehouses.find((w) => w.id === selectedId);

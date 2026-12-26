@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { useAuth } from '../context/AuthContext';
 
 function getEmergencyVisual(em, idx) {
@@ -72,6 +73,8 @@ export function EmergenciesPage() {
   useEffect(() => {
     load().catch(console.error);
   }, []);
+
+  useLiveRefresh(() => { load().catch(() => {}); }, 20000);
 
   // Live 2-minute hold countdown: cards slide in on load, stay steady for 2 mins, then slide in again automatically
   useEffect(() => {
@@ -309,6 +312,8 @@ export function ReportsPage() {
   useEffect(() => {
     load().catch(console.error);
   }, []);
+
+  useLiveRefresh(() => { load().catch(() => {}); }, 20000);
 
   const canVerify = ['gov_authority', 'emergency_team', 'admin'].includes(user?.role);
 

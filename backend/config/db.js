@@ -22,6 +22,9 @@ const ARRAY_COLLECTIONS = [
   'citizenFeedback',
   'contactMessages',
   'careerApplications',
+  'careerRoles',
+  'regionalOffices',
+  'faqs',
 ];
 
 const COLLECTION_NAME_MAP = {
@@ -46,6 +49,9 @@ const COLLECTION_NAME_MAP = {
   citizenFeedback: 'citizen_feedback',
   contactMessages: 'contact_messages',
   careerApplications: 'career_applications',
+  careerRoles: 'career_roles',
+  regionalOffices: 'regional_offices',
+  faqs: 'faqs',
 };
 
 const dbState = {

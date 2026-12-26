@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 
 export default function LogisticsDashboardPage() {
   const { user, rainfallMultiplier } = useAuth();
@@ -76,6 +77,8 @@ export default function LogisticsDashboardPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useLiveRefresh(loadData, 20000);
 
   const stats = useMemo(() => {
     const total = shipments.length;

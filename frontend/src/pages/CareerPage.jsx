@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,15 +15,13 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import PublicNavbar from '../components/PublicNavbar';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
 import SiteFooter from '../components/SiteFooter';
-import { OPEN_ROLES } from '../data/careersData';
 import '../styles/HomePage.css';
 import '../styles/PublicPages.css';
-
-const DEPARTMENTS = ['All', ...Array.from(new Set(OPEN_ROLES.map((r) => r.department)))];
 
 const PERKS = [
   { Icon: Globe2, title: 'Regional + Remote Flexibility', desc: 'Work from Guwahati, Shillong, Gangtok, Imphal, Aizawl, or remote for engineering roles.', color: '#1d4ed8', bg: '#eff6ff' },
@@ -33,6 +31,8 @@ const PERKS = [
 ];
 
 export default function CareerPage() {
+  const [roles, setRoles] = useState([]);
+  const [loadingRoles, setLoadingRoles] = useState(true);
   const [dept, setDept] = useState('All');
   const [query, setQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState(null);
@@ -49,18 +49,36 @@ export default function CareerPage() {
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(null);
 
+  const loadRoles = useCallback(() => {
+    api.getCareerRoles()
+      .then((res) => setRoles(res.roles || []))
+      .catch(() => {})
+      .finally(() => setLoadingRoles(false));
+  }, []);
+
+  useEffect(() => {
+    loadRoles();
+  }, [loadRoles]);
+
+  useLiveRefresh(loadRoles, 30000);
+
+  const departments = useMemo(
+    () => ['All', ...Array.from(new Set(roles.map((r) => r.department)))],
+    [roles]
+  );
+
   const filteredRoles = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return OPEN_ROLES.filter((role) => {
+    return roles.filter((role) => {
       const okDept = dept === 'All' || role.department === dept;
       const okQ =
         !q ||
         role.title.toLowerCase().includes(q) ||
         role.location.toLowerCase().includes(q) ||
-        role.skills.some((s) => s.toLowerCase().includes(q));
+        (role.skills || []).some((s) => s.toLowerCase().includes(q));
       return okDept && okQ;
     });
-  }, [dept, query]);
+  }, [roles, dept, query]);
 
   function openApplyModal(role) {
     setSelectedRole(role);
@@ -111,7 +129,7 @@ export default function CareerPage() {
           </p>
           <div className="pub-hero-actions">
             <a href="#open-positions" className="btn btn-primary" style={{ background: '#fde047', color: '#1e1b4b', fontWeight: 800 }}>
-              View {OPEN_ROLES.length} Open Roles <ArrowRight size={14} />
+              View {roles.length} Open Roles <ArrowRight size={14} />
             </a>
             <Link to="/about" className="btn btn-outline" style={{ borderColor: 'rgba(255,255,255,0.48)', color: '#ffffff', background: 'rgba(255,255,255,0.08)' }}>
               About Our Mission
@@ -123,8 +141,8 @@ export default function CareerPage() {
       <div className="gov-wrap">
         <div className="pub-kpi-strip">
           <div className="pub-kpi-card">
-            <strong>{OPEN_ROLES.length} Roles</strong>
-            <span>Currently open across 6 teams</span>
+            <strong>{loadingRoles ? '—' : `${roles.length} Roles`}</strong>
+            <span>Currently open across {Math.max(1, departments.length - 1)} teams</span>
           </div>
           <div className="pub-kpi-card">
             <strong>5 Hubs</strong>
@@ -149,7 +167,7 @@ export default function CareerPage() {
           </div>
 
           <div className="pub-role-filters">
-            {DEPARTMENTS.map((d) => (
+            {departments.map((d) => (
               <button
                 key={d}
                 type="button"
@@ -171,7 +189,11 @@ export default function CareerPage() {
             </div>
           </div>
 
-          {filteredRoles.length === 0 ? (
+          {loadingRoles && roles.length === 0 ? (
+            <div className="pub-info-card" style={{ textAlign: 'center', padding: 36 }}>
+              <p style={{ fontSize: 14.5 }}>Loading live open positions from MongoDB Atlas…</p>
+            </div>
+          ) : filteredRoles.length === 0 ? (
             <div className="pub-info-card" style={{ textAlign: 'center', padding: 36 }}>
               <p style={{ fontSize: 14.5 }}>No matching positions right now. Try clearing your filter or send a general profile via the Contact page.</p>
             </div>

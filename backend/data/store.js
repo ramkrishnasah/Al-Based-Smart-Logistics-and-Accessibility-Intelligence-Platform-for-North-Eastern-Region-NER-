@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { buildSeedData } = require('./seed');
+const { DEFAULT_CAREER_ROLES, DEFAULT_REGIONAL_OFFICES, DEFAULT_FAQS } = require('./publicSeed');
 const { connectMongo, readStoreFromMongo, syncStoreToMongo, getDbStatus } = require('../config/db');
 
 const STORE_PATH = path.join(__dirname, 'store.json');
@@ -27,6 +28,29 @@ function readLocalFallback() {
   const seeded = buildSeedData();
   fs.writeFileSync(STORE_PATH, JSON.stringify(seeded, null, 2), 'utf8');
   return seeded;
+}
+
+function ensurePublicCollections(target) {
+  let changed = false;
+  if (!Array.isArray(target.careerRoles) || target.careerRoles.length === 0) {
+    target.careerRoles = DEFAULT_CAREER_ROLES.map((r) => ({ ...r }));
+    changed = true;
+  }
+  if (!Array.isArray(target.regionalOffices) || target.regionalOffices.length === 0) {
+    target.regionalOffices = DEFAULT_REGIONAL_OFFICES.map((o) => ({ ...o }));
+    changed = true;
+  }
+  if (!Array.isArray(target.faqs) || target.faqs.length === 0) {
+    target.faqs = DEFAULT_FAQS.map((f) => ({ ...f }));
+    changed = true;
+  }
+  if (!Array.isArray(target.contactMessages)) {
+    target.contactMessages = [];
+  }
+  if (!Array.isArray(target.careerApplications)) {
+    target.careerApplications = [];
+  }
+  return changed;
 }
 
 function repairMissingIds(merged) {
@@ -64,6 +88,9 @@ function repairMissingIds(merged) {
   restoreBySeedKey('advisorySubscriptions', (d, s) => d.email === s.email, 'SUB');
   restoreBySeedKey('citizenComplaints', (d, s) => d.description === s.description, 'CMP');
   restoreBySeedKey('citizenFeedback', (d, s) => d.comment === s.comment, 'FDB');
+  restoreBySeedKey('careerRoles', (d, s) => d.title === s.title, 'JOB');
+  restoreBySeedKey('regionalOffices', (d, s) => d.city === s.city, 'OFF');
+  restoreBySeedKey('faqs', (d, s) => d.q === s.q, 'FAQ');
 
   return repaired;
 }
@@ -86,9 +113,10 @@ async function initStore() {
           merged[k] = v;
         }
         const repairedIds = repairMissingIds(merged);
+        const seededPublic = ensurePublicCollections(merged);
         memoryStore = merged;
         fs.writeFileSync(STORE_PATH, JSON.stringify(memoryStore, null, 2), 'utf8');
-        if (backfilled || repairedIds) {
+        if (backfilled || repairedIds || seededPublic) {
           await syncStoreToMongo(memoryStore);
           if (repairedIds) {
             console.log('[MongoDB] Restored missing document `id` fields and re-synced cleanly to Atlas.');

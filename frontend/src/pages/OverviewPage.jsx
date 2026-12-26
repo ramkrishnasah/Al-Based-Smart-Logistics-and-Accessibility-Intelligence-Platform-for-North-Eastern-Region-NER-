@@ -36,54 +36,6 @@ const STATES = [
   'Sikkim',
 ];
 
-const CORRIDOR_SCENARIOS = [
-  {
-    id: 'haflong',
-    tag: 'Assam · Landslide Watch',
-    title: 'NH-27 Haflong Washout Detour',
-    desc: 'Heavy rainfall affects direct Silchar freight. Preview the safer detour via NH-6 Shillong for priority medical loads.',
-    accent: '#0f766e',
-    soft: '#f0fdfa',
-    from: 'GHY',
-    to: 'SIL',
-    mode: 'safest',
-    rain: 1.4,
-    beforeLabel: 'NH-27 Haflong Sector',
-    beforeStatus: 'BLOCKED',
-    beforeRisk: '92/100',
-  },
-  {
-    id: 'mangan',
-    tag: 'Sikkim · Flood Isolation',
-    title: 'Mangan SH-310 Isolation Alert',
-    desc: 'Teesta valley slope risk restricts access to Mangan. Check Siliguri to Gangtok relief staging and backup routes.',
-    accent: '#be123c',
-    soft: '#fff1f2',
-    from: 'SLG',
-    to: 'GTK',
-    mode: 'safest',
-    rain: 1.6,
-    beforeLabel: 'SH-310 to Mangan',
-    beforeStatus: 'CUT OFF',
-    beforeRisk: '96/100',
-  },
-  {
-    id: 'tawang',
-    tag: 'Arunachal · Mountain Pass',
-    title: 'Tawang NH-13 Boulder Watch',
-    desc: 'Steep Sela Pass terrain requires daylight convoy planning from Tezpur with added weather and ETA buffer.',
-    accent: '#b45309',
-    soft: '#fffbeb',
-    from: 'TEZ',
-    to: 'TAW',
-    mode: 'safest',
-    rain: 1.2,
-    beforeLabel: 'NH-13 Unassisted',
-    beforeStatus: 'HIGH RISK',
-    beforeRisk: '82/100',
-  },
-];
-
 export default function OverviewPage() {
   const { user, rainfallMultiplier, setRainfallMultiplier, openAuthDrawer } = useAuth();
   const [data, setData] = useState(null);
@@ -93,7 +45,7 @@ export default function OverviewPage() {
   const [lastUpdated, setLastUpdated] = useState('');
   const [simBusy, setSimBusy] = useState(false);
   const [toast, setToast] = useState('');
-  const [activeScenario, setActiveScenario] = useState(CORRIDOR_SCENARIOS[0].id);
+  const [activeScenario, setActiveScenario] = useState('');
 
   // Right console
   const [panelTab, setPanelTab] = useState('route');
@@ -212,8 +164,10 @@ export default function OverviewPage() {
     }
   }
 
+  const liveScenarios = useMemo(() => data?.corridorScenarios || [], [data]);
+
   function resetAll() {
-    setActiveScenario(CORRIDOR_SCENARIOS[0].id);
+    setActiveScenario(liveScenarios[0]?.id || '');
     setRainfallMultiplier(1.0);
     setSelectedState('All');
     setRouteFrom('GHY');
@@ -249,7 +203,7 @@ export default function OverviewPage() {
     fetchAll();
   }
 
-  const currentScenarioObj = CORRIDOR_SCENARIOS.find((s) => s.id === activeScenario) || CORRIDOR_SCENARIOS[0];
+  const currentScenarioObj = liveScenarios.find((s) => s.id === activeScenario) || liveScenarios[0] || null;
 
   const stateRiskMap = useMemo(() => {
     const map = {};
@@ -534,8 +488,10 @@ export default function OverviewPage() {
           <span className="ops-section-sub">Select a priority corridor to load its detour and live risk preview</span>
         </div>
         <div className="ops-watch-grid">
-          {CORRIDOR_SCENARIOS.map((sc) => {
-            const isActive = activeScenario === sc.id;
+          {liveScenarios.length === 0 ? (
+            <div className="card card-pad muted text-sm">Loading live priority corridors from MongoDB Atlas…</div>
+          ) : liveScenarios.map((sc) => {
+            const isActive = (activeScenario || liveScenarios[0]?.id) === sc.id;
             return (
               <button
                 key={sc.id}
@@ -654,9 +610,9 @@ export default function OverviewPage() {
                   <div className="ops-compare">
                     <div className="ops-comp-box ops-comp-risk">
                       <div style={{ fontSize: 10.5, fontWeight: 700, color: '#be123c', textTransform: 'uppercase' }}>Blocked Primary</div>
-                      <div style={{ fontWeight: 700, marginTop: 3 }}>{currentScenarioObj.beforeLabel}</div>
-                      <div className="text-xs muted">Status: <strong>{currentScenarioObj.beforeStatus}</strong></div>
-                      <div className="text-xs muted">Risk: <strong>{currentScenarioObj.beforeRisk}</strong></div>
+                      <div style={{ fontWeight: 700, marginTop: 3 }}>{currentScenarioObj?.beforeLabel || 'Loading corridor…'}</div>
+                      <div className="text-xs muted">Status: <strong>{currentScenarioObj?.beforeStatus || '—'}</strong></div>
+                      <div className="text-xs muted">Risk: <strong>{currentScenarioObj?.beforeRisk || '—'}</strong></div>
                     </div>
                     <div className="ops-comp-box ops-comp-safe">
                       <div style={{ fontSize: 10.5, fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>Recommended</div>

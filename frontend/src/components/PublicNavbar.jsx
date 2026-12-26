@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { OPEN_ROLES } from '../data/careersData';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import '../styles/PublicPages.css';
 
 export const ROLE_DASHBOARD_ROUTES = {
@@ -65,38 +65,58 @@ const SERVICE_COLORS = [
   { fg: '#c026d3', bg: '#fdf4ff', border: '#f5d0fe', glow: 'rgba(192, 38, 211, 0.35)' },
 ];
 
-const NER_STATES = ['Assam', 'Arunachal', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim'];
-
 export default function PublicNavbar({ overview: overviewProp, notifications: notificationsProp, onNotificationsRead }) {
   const { user, roleMeta, logout, openAuthDrawer } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [activeMenu, setActiveMenu] = useState(null); // 'home'|'about'|'services'|'map'|'contact'|'career'|'bell'|'login'|'profile'|null
+  const [activeMenu, setActiveMenu] = useState(null);
   const [serviceTick, setServiceTick] = useState(0);
   const closeTimerRef = useRef(null);
   const navRef = useRef(null);
 
   const [localOverview, setLocalOverview] = useState(null);
   const [localNotifs, setLocalNotifs] = useState([]);
+  const [liveRoles, setLiveRoles] = useState([]);
+  const [liveOffices, setLiveOffices] = useState([]);
+
+  const hasOverviewPropRef = useRef(Boolean(overviewProp));
+  const hasNotifsPropRef = useRef(Array.isArray(notificationsProp));
+  useEffect(() => {
+    hasOverviewPropRef.current = Boolean(overviewProp);
+    hasNotifsPropRef.current = Array.isArray(notificationsProp);
+  }, [overviewProp, notificationsProp]);
+
+  const fetchLiveMeta = useCallback(() => {
+    if (!hasOverviewPropRef.current) {
+      api.getOverview().then((d) => {
+        setLocalOverview(d);
+        if (!hasNotifsPropRef.current) setLocalNotifs(d.notifications || []);
+      }).catch(() => {});
+    }
+    api.getCareerRoles().then((d) => setLiveRoles(d.roles || [])).catch(() => {});
+    api.getOffices().then((d) => setLiveOffices(d.offices || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetchLiveMeta();
+  }, [fetchLiveMeta]);
+
+  useLiveRefresh(fetchLiveMeta, 30000);
 
   const overview = overviewProp || localOverview;
   const notifications = Array.isArray(notificationsProp) ? notificationsProp : localNotifs;
-
-  // Fetch light overview & notifications when used outside HomePage
-  useEffect(() => {
-    if (overviewProp && notificationsProp) return undefined;
-    let alive = true;
-    if (!overviewProp) {
-      api.getOverview().then((d) => alive && setLocalOverview(d)).catch(() => {});
-    }
-    if (!notificationsProp) {
-      api.getNotifications().then((d) => alive && setLocalNotifs(d.notifications || [])).catch(() => {});
-    }
-    return () => { alive = false; };
-  }, [overviewProp, notificationsProp]);
-
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const kpis = overview?.kpis;
+  const activeShipments = kpis ? kpis.activeShipments : '—';
+  const activeEmergencies = kpis ? kpis.activeEmergencies : '—';
+  const avgAccess = kpis ? `${kpis.avgAccessScore}%` : '—';
+  const blockedRoads = kpis ? kpis.blockedRoads : '—';
+  const totalStates = kpis?.totalStates ?? overview?.stateSummary?.length ?? '—';
+  const totalNodes = kpis?.totalNodes ?? '—';
+  const liveStates = (overview?.stateSummary || []).map((s) => s.state);
+  const hqOffice = liveOffices.find((o) => o.isHQ) || liveOffices[0] || null;
 
   const userDashboardRoute = user
     ? ROLE_DASHBOARD_ROUTES[user.role] || roleMeta?.homeRoute || '/dashboard'
@@ -139,7 +159,6 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
   }, []);
 
-  // Animate service dropdown colors every 1s when open
   useEffect(() => {
     if (activeMenu !== 'services') return undefined;
     const timer = setInterval(() => {
@@ -148,7 +167,6 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
     return () => clearInterval(timer);
   }, [activeMenu]);
 
-  // Outside click & Escape close
   useEffect(() => {
     if (!activeMenu) return undefined;
     const onOutside = (e) => {
@@ -175,17 +193,12 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
         await api.readAllNotifications();
         setLocalNotifs((list) => list.map((n) => ({ ...n, read: true })));
       } catch {
-        // ignore unauthenticated read-all error
+        // ignore unauthenticated read-all
       }
     }
   }
 
   const isPath = (p) => location.pathname === p;
-
-  const activeShipments = overview?.kpis?.activeShipments ?? 9;
-  const activeEmergencies = overview?.kpis?.activeEmergencies ?? 3;
-  const avgAccess = overview?.kpis?.avgAccessibility ?? 67;
-  const blockedRoads = overview?.kpis?.blockedEdges ?? 2;
 
   return (
     <header className="gov-header">
@@ -222,11 +235,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
 
         <nav ref={navRef} className="gov-nav" aria-label="Primary Navigation">
           {/* 1. HOME */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('home')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('home')} onMouseLeave={scheduleClose}>
             <Link
               to="/"
               className={`gov-nav-link ${isPath('/') ? 'gov-nav-home' : ''} ${activeMenu === 'home' && !isPath('/') ? 'is-hovered' : ''}`}
@@ -234,46 +243,25 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             >
               <Home size={14} /> Home
             </Link>
-
             {activeMenu === 'home' && (
               <div className="pn-card pn-card-left" role="dialog" aria-label="Home preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #0f4c81 0%, #1d4ed8 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <Home size={15} /> NER Logistics Home
-                  </div>
+                  <div className="pn-card-head-title"><Home size={15} /> NER Logistics Home</div>
                   <span className="pn-live-chip"><span className="pn-live-dot" /> Live</span>
                 </div>
                 <div className="pn-card-body">
                   <p className="pn-card-desc">
-                    Unified regional logistics, highway accessibility &amp; relief routing across all 8 North Eastern states.
+                    Live regional logistics, highway accessibility &amp; relief routing across {totalStates} North Eastern states.
                   </p>
                   <div className="pn-mini-stats">
-                    <div className="pn-mini-stat">
-                      <strong>{activeShipments}</strong>
-                      <span>Active Freight</span>
-                    </div>
-                    <div className="pn-mini-stat">
-                      <strong>{avgAccess}%</strong>
-                      <span>Access Score</span>
-                    </div>
-                    <div className="pn-mini-stat is-warn">
-                      <strong>{activeEmergencies}</strong>
-                      <span>Alerts</span>
-                    </div>
+                    <div className="pn-mini-stat"><strong>{activeShipments}</strong><span>Active Freight</span></div>
+                    <div className="pn-mini-stat"><strong>{avgAccess}</strong><span>Access Score</span></div>
+                    <div className="pn-mini-stat is-warn"><strong>{activeEmergencies}</strong><span>Alerts</span></div>
                   </div>
                   <div className="pn-card-links">
-                    <Link to="/dashboard" onClick={closeNow} className="pn-link-row">
-                      <span>Regional Command Center</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                    <Link to="/interactive" onClick={closeNow} className="pn-link-row">
-                      <span>Interactive Feature Lab</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                    <Link to="/citizen/dashboard" onClick={closeNow} className="pn-link-row">
-                      <span>Track Parcel / Citizen Portal</span>
-                      <ArrowRight size={13} />
-                    </Link>
+                    <Link to="/dashboard" onClick={closeNow} className="pn-link-row"><span>Regional Command Center</span><ArrowRight size={13} /></Link>
+                    <Link to="/interactive" onClick={closeNow} className="pn-link-row"><span>Interactive Feature Lab</span><ArrowRight size={13} /></Link>
+                    <Link to="/citizen/dashboard" onClick={closeNow} className="pn-link-row"><span>Track Parcel / Citizen Portal</span><ArrowRight size={13} /></Link>
                   </div>
                 </div>
               </div>
@@ -281,11 +269,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           </div>
 
           {/* 2. ABOUT */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('about')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('about')} onMouseLeave={scheduleClose}>
             <Link
               to="/about"
               className={`gov-nav-link ${isPath('/about') ? 'gov-nav-home' : ''} ${activeMenu === 'about' && !isPath('/about') ? 'is-hovered' : ''}`}
@@ -293,38 +277,26 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             >
               <Info size={14} /> About
             </Link>
-
             {activeMenu === 'about' && (
               <div className="pn-card pn-card-center" role="dialog" aria-label="About preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <Info size={15} /> About the Platform
-                  </div>
-                  <span className="pn-tag-chip">Est. 2026</span>
+                  <div className="pn-card-head-title"><Info size={15} /> About the Platform</div>
+                  <span className="pn-tag-chip">Live DB</span>
                 </div>
                 <div className="pn-card-body">
                   <p className="pn-card-desc">
                     Built for highway planners, district officers, transporters, and citizens working across mountain and valley corridors.
                   </p>
                   <div className="pn-bullet-grid">
-                    <span><ShieldCheck size={12} /> 8 NER States</span>
-                    <span><MapPin size={12} /> 27 GIS Nodes</span>
-                    <span><Layers size={12} /> 8 Role Portals</span>
-                    <span><Truck size={12} /> Live Fleet Sync</span>
+                    <span><ShieldCheck size={12} /> {totalStates} NER States</span>
+                    <span><MapPin size={12} /> {totalNodes} GIS Nodes</span>
+                    <span><Layers size={12} /> {kpis?.totalRoads ?? '—'} Corridors</span>
+                    <span><Truck size={12} /> {kpis ? `${kpis.activeVehicles}/${kpis.totalVehicles}` : '—'} Fleet</span>
                   </div>
                   <div className="pn-card-links">
-                    <Link to="/about" onClick={closeNow} className="pn-link-row is-primary">
-                      <span>Open Full About Page</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                    <Link to="/architecture" onClick={closeNow} className="pn-link-row">
-                      <span>Platform Architecture</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                    <Link to="/roadmap" onClick={closeNow} className="pn-link-row">
-                      <span>2027 Rollout Roadmap</span>
-                      <ArrowRight size={13} />
-                    </Link>
+                    <Link to="/about" onClick={closeNow} className="pn-link-row is-primary"><span>Open Full About Page</span><ArrowRight size={13} /></Link>
+                    <Link to="/architecture" onClick={closeNow} className="pn-link-row"><span>Platform Architecture</span><ArrowRight size={13} /></Link>
+                    <Link to="/roadmap" onClick={closeNow} className="pn-link-row"><span>2027 Rollout Roadmap</span><ArrowRight size={13} /></Link>
                   </div>
                 </div>
               </div>
@@ -332,11 +304,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           </div>
 
           {/* 3. SERVICES */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('services')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('services')} onMouseLeave={scheduleClose}>
             <button
               type="button"
               className={`gov-nav-link ${activeMenu === 'services' ? 'gov-nav-services-active' : ''}`}
@@ -344,22 +312,13 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
               onClick={() => (activeMenu === 'services' ? closeNow() : openMenu('services'))}
             >
               <Layers size={14} /> Services
-              <ChevronDown
-                size={13}
-                style={{
-                  transition: 'transform 0.25s ease',
-                  transform: activeMenu === 'services' ? 'rotate(180deg)' : 'rotate(0deg)',
-                }}
-              />
+              <ChevronDown size={13} style={{ transition: 'transform 0.25s ease', transform: activeMenu === 'services' ? 'rotate(180deg)' : 'rotate(0deg)' }} />
             </button>
-
             {activeMenu === 'services' && (
               <div className="gov-dropdown gov-dropdown-live pn-services-card" role="menu">
                 <div className="gov-dropdown-head">
                   <span>Platform Services</span>
-                  <span className="gov-dropdown-live-badge">
-                    <span className="gov-svc-blink-dot" /> Live
-                  </span>
+                  <span className="gov-dropdown-live-badge"><span className="gov-svc-blink-dot" /> Live</span>
                 </div>
                 {SERVICE_LINKS.map((item, idx) => {
                   const SvcIcon = item.Icon;
@@ -370,18 +329,10 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
                       to={item.to}
                       role="menuitem"
                       className="gov-svc-item"
-                      style={{
-                        '--svc-idx': idx,
-                        '--svc-fg': theme.fg,
-                        '--svc-bg': theme.bg,
-                        '--svc-border': theme.border,
-                        '--svc-glow': theme.glow,
-                      }}
+                      style={{ '--svc-idx': idx, '--svc-fg': theme.fg, '--svc-bg': theme.bg, '--svc-border': theme.border, '--svc-glow': theme.glow }}
                       onClick={closeNow}
                     >
-                      <span className="gov-svc-icon">
-                        <SvcIcon size={14} />
-                      </span>
+                      <span className="gov-svc-icon"><SvcIcon size={14} /></span>
                       <span className="gov-svc-label">{item.label}</span>
                       <span className="gov-svc-blink-dot" aria-hidden="true" />
                     </Link>
@@ -392,11 +343,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           </div>
 
           {/* 4. GIS MAP */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('map')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('map')} onMouseLeave={scheduleClose}>
             <Link
               to="/map"
               className={`gov-nav-link ${isPath('/map') ? 'gov-nav-home' : ''} ${activeMenu === 'map' && !isPath('/map') ? 'is-hovered' : ''}`}
@@ -404,37 +351,28 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             >
               <MapPin size={14} /> GIS Map
             </Link>
-
             {activeMenu === 'map' && (
               <div className="pn-card pn-card-center" role="dialog" aria-label="GIS Map preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #0369a1 0%, #0284c7 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <MapPin size={15} /> Interactive NER GIS Map
-                  </div>
+                  <div className="pn-card-head-title"><MapPin size={15} /> Interactive NER GIS Map</div>
                   <span className="pn-live-chip"><span className="pn-live-dot" /> Live</span>
                 </div>
                 <div className="pn-card-body">
                   <p className="pn-card-desc">
-                    Compare safest vs. fastest highways, check landslide alerts, and inspect road accessibility across eight states.
+                    Compare safest vs. fastest highways, check landslide alerts, and inspect road accessibility live.
                   </p>
                   <div className="pn-state-chips">
-                    {NER_STATES.map((s) => (
-                      <span key={s} className="pn-state-chip">{s}</span>
-                    ))}
+                    {liveStates.length > 0 ? liveStates.map((s) => (
+                      <span key={s} className="pn-state-chip">{s.replace(' Pradesh', '')}</span>
+                    )) : <span className="pn-state-chip">Loading states…</span>}
                   </div>
                   <div className="pn-card-meta">
-                    <span className="is-bad">● {blockedRoads} Blocked / Restricted</span>
-                    <span className="is-ok">● Open Detours Active</span>
+                    <span className="is-bad">● {blockedRoads} Blocked</span>
+                    <span className="is-ok">● {kpis ? kpis.totalRoads - kpis.blockedRoads : '—'} Open / Watch</span>
                   </div>
                   <div className="pn-card-links">
-                    <Link to="/map" onClick={closeNow} className="pn-link-row is-primary">
-                      <span>Open Full GIS Map</span>
-                      <ArrowRight size={13} />
-                    </Link>
-                    <Link to="/accessibility" onClick={closeNow} className="pn-link-row">
-                      <span>Accessibility Index</span>
-                      <ArrowRight size={13} />
-                    </Link>
+                    <Link to="/map" onClick={closeNow} className="pn-link-row is-primary"><span>Open Full GIS Map</span><ArrowRight size={13} /></Link>
+                    <Link to="/accessibility" onClick={closeNow} className="pn-link-row"><span>Accessibility Index</span><ArrowRight size={13} /></Link>
                   </div>
                 </div>
               </div>
@@ -442,11 +380,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           </div>
 
           {/* 5. CONTACT */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('contact')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('contact')} onMouseLeave={scheduleClose}>
             <Link
               to="/contact"
               className={`gov-nav-link ${isPath('/contact') ? 'gov-nav-home' : ''} ${activeMenu === 'contact' && !isPath('/contact') ? 'is-hovered' : ''}`}
@@ -454,30 +388,30 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             >
               <PhoneCall size={14} /> Contact
             </Link>
-
             {activeMenu === 'contact' && (
               <div className="pn-card pn-card-right" role="dialog" aria-label="Contact preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <PhoneCall size={15} /> Contact &amp; Helpdesk
-                  </div>
-                  <span className="pn-tag-chip">4 Desks</span>
+                  <div className="pn-card-head-title"><PhoneCall size={15} /> Contact &amp; Helpdesk</div>
+                  <span className="pn-tag-chip">{liveOffices.length || '—'} Desks</span>
                 </div>
                 <div className="pn-card-body">
                   <div className="pn-contact-preview">
-                    <div><MapPin size={13} /> <span>Dispur, Guwahati — 781006 (HQ)</span></div>
-                    <div><Phone size={13} /> <span>+91 361 200 4500</span></div>
-                    <div><Mail size={13} /> <span>helpdesk@nerlogistics.in</span></div>
-                    <div><Clock size={13} /> <span>Mon–Sat · 9:00 AM – 6:00 PM IST</span></div>
+                    {hqOffice ? (
+                      <>
+                        <div><MapPin size={13} /> <span>{hqOffice.address}</span></div>
+                        <div><Phone size={13} /> <span>{hqOffice.phone}</span></div>
+                        <div><Mail size={13} /> <span>{hqOffice.email}</span></div>
+                        <div><Clock size={13} /> <span>{hqOffice.hours}</span></div>
+                      </>
+                    ) : (
+                      <div style={{ color: '#64748b' }}>Loading office details…</div>
+                    )}
                   </div>
                   <div className="pn-emergency-note">
-                    <AlertTriangle size={13} /> Highway emergency line active 24×7
+                    <AlertTriangle size={13} /> {activeEmergencies} active emergency alert{activeEmergencies === 1 ? '' : 's'} monitored
                   </div>
                   <div className="pn-card-links">
-                    <Link to="/contact" onClick={closeNow} className="pn-link-row is-primary">
-                      <span>Send Message / Contact Page</span>
-                      <ArrowRight size={13} />
-                    </Link>
+                    <Link to="/contact" onClick={closeNow} className="pn-link-row is-primary"><span>Send Message / Contact Page</span><ArrowRight size={13} /></Link>
                   </div>
                 </div>
               </div>
@@ -485,11 +419,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           </div>
 
           {/* 6. CAREER */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('career')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('career')} onMouseLeave={scheduleClose}>
             <Link
               to="/career"
               className={`gov-nav-link ${isPath('/career') ? 'gov-nav-home' : ''} ${activeMenu === 'career' && !isPath('/career') ? 'is-hovered' : ''}`}
@@ -497,30 +427,27 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             >
               <Briefcase size={14} /> Career
             </Link>
-
             {activeMenu === 'career' && (
               <div className="pn-card pn-card-right" role="dialog" aria-label="Career preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <Briefcase size={15} /> Careers at NER Logistics
-                  </div>
-                  <span className="pn-hire-chip">{OPEN_ROLES.length} Open</span>
+                  <div className="pn-card-head-title"><Briefcase size={15} /> Careers at NER Logistics</div>
+                  <span className="pn-hire-chip">{liveRoles.length} Open</span>
                 </div>
                 <div className="pn-card-body">
                   <p className="pn-card-desc">
                     Join engineers, GIS specialists, and field coordinators improving connectivity across North East India.
                   </p>
                   <div className="pn-role-preview">
-                    {OPEN_ROLES.slice(0, 3).map((r) => (
+                    {liveRoles.length > 0 ? liveRoles.slice(0, 3).map((r) => (
                       <Link key={r.id} to="/career" onClick={closeNow} className="pn-role-mini">
                         <strong>{r.title}</strong>
                         <small>{r.location} · {r.workMode}</small>
                       </Link>
-                    ))}
+                    )) : <div className="pn-card-desc">Loading open positions…</div>}
                   </div>
                   <div className="pn-card-links">
                     <Link to="/career" onClick={closeNow} className="pn-link-row is-primary">
-                      <span>View All {OPEN_ROLES.length} Open Roles</span>
+                      <span>View All {liveRoles.length} Open Roles</span>
                       <ArrowRight size={13} />
                     </Link>
                   </div>
@@ -532,11 +459,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
           <div className="gov-nav-sep" />
 
           {/* 7. NOTIFICATIONS BELL */}
-          <div
-            className="pn-item-wrap"
-            onMouseEnter={() => openMenu('bell')}
-            onMouseLeave={scheduleClose}
-          >
+          <div className="pn-item-wrap" onMouseEnter={() => openMenu('bell')} onMouseLeave={scheduleClose}>
             <button
               type="button"
               className={`gov-bell-btn ${activeMenu === 'bell' ? 'is-hovered' : ''}`}
@@ -548,17 +471,12 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
               <Bell size={16} />
               {unreadCount > 0 && <span className="gov-bell-badge">{unreadCount}</span>}
             </button>
-
             {activeMenu === 'bell' && (
               <div className="pn-card pn-card-right pn-notif-card" role="dialog" aria-label="Notifications preview card">
                 <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #b45309 0%, #d97706 100%)' }}>
-                  <div className="pn-card-head-title">
-                    <Bell size={15} /> Alerts &amp; Updates ({unreadCount})
-                  </div>
+                  <div className="pn-card-head-title"><Bell size={15} /> Alerts &amp; Updates ({unreadCount})</div>
                   {unreadCount > 0 && (
-                    <button type="button" className="pn-head-action" onClick={handleReadAll}>
-                      Mark read
-                    </button>
+                    <button type="button" className="pn-head-action" onClick={handleReadAll}>Mark read</button>
                   )}
                 </div>
                 <div className="pn-notif-list">
@@ -575,8 +493,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
                 </div>
                 <div className="pn-card-foot">
                   <Link to="/emergency/dashboard" onClick={closeNow} className="pn-link-row">
-                    <span>Open Emergency Console</span>
-                    <ArrowRight size={13} />
+                    <span>Open Emergency Console</span><ArrowRight size={13} />
                   </Link>
                 </div>
               </div>
@@ -585,28 +502,18 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
 
           {/* 8. LOGIN / PROFILE */}
           {!user ? (
-            <div
-              className="pn-item-wrap"
-              onMouseEnter={() => openMenu('login')}
-              onMouseLeave={scheduleClose}
-            >
+            <div className="pn-item-wrap" onMouseEnter={() => openMenu('login')} onMouseLeave={scheduleClose}>
               <button
                 type="button"
                 className={`gov-login-btn ${activeMenu === 'login' ? 'is-hovered' : ''}`}
-                onClick={() => {
-                  closeNow();
-                  openAuthDrawer('login');
-                }}
+                onClick={() => { closeNow(); openAuthDrawer('login'); }}
               >
                 <User size={15} /> Login
               </button>
-
               {activeMenu === 'login' && (
                 <div className="pn-card pn-card-right" role="dialog" aria-label="Account access card">
                   <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #1459b8 0%, #0f3d85 100%)' }}>
-                    <div className="pn-card-head-title">
-                      <User size={15} /> Portal Sign In
-                    </div>
+                    <div className="pn-card-head-title"><User size={15} /> Portal Sign In</div>
                     <span className="pn-tag-chip">8 Roles</span>
                   </div>
                   <div className="pn-card-body">
@@ -614,47 +521,23 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
                       Access role-verified dashboards for Admin, Government, Logistics, Warehouse, Emergency, Driver, or Citizen users.
                     </p>
                     <div className="pn-auth-actions">
-                      <button
-                        type="button"
-                        className="pn-auth-btn is-primary"
-                        onClick={() => {
-                          closeNow();
-                          openAuthDrawer('login');
-                        }}
-                      >
+                      <button type="button" className="pn-auth-btn is-primary" onClick={() => { closeNow(); openAuthDrawer('login'); }}>
                         <User size={14} /> Sign In to Dashboard
                       </button>
-                      <button
-                        type="button"
-                        className="pn-auth-btn"
-                        onClick={() => {
-                          closeNow();
-                          openAuthDrawer('register');
-                        }}
-                      >
+                      <button type="button" className="pn-auth-btn" onClick={() => { closeNow(); openAuthDrawer('register'); }}>
                         <UserPlus size={14} /> Create New Account
                       </button>
                     </div>
                     <div className="pn-card-links">
-                      <Link to="/forgot-password" onClick={closeNow} className="pn-link-row">
-                        <span>Forgot Password?</span>
-                        <ArrowRight size={13} />
-                      </Link>
-                      <Link to="/rbac" onClick={closeNow} className="pn-link-row">
-                        <span>View Role Access Matrix</span>
-                        <ArrowRight size={13} />
-                      </Link>
+                      <Link to="/forgot-password" onClick={closeNow} className="pn-link-row"><span>Forgot Password?</span><ArrowRight size={13} /></Link>
+                      <Link to="/rbac" onClick={closeNow} className="pn-link-row"><span>View Role Access Matrix</span><ArrowRight size={13} /></Link>
                     </div>
                   </div>
                 </div>
               )}
             </div>
           ) : (
-            <div
-              className="gov-profile-wrap pn-item-wrap"
-              onMouseEnter={() => openMenu('profile')}
-              onMouseLeave={scheduleClose}
-            >
+            <div className="gov-profile-wrap pn-item-wrap" onMouseEnter={() => openMenu('profile')} onMouseLeave={scheduleClose}>
               <button
                 type="button"
                 className={`gov-profile-btn ${activeMenu === 'profile' ? 'is-open' : ''}`}
@@ -664,78 +547,35 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
                 aria-label="Open profile menu"
                 onClick={() => (activeMenu === 'profile' ? closeNow() : openMenu('profile'))}
               >
-                <span className="gov-profile-avatar">
-                  <User size={16} />
-                </span>
+                <span className="gov-profile-avatar"><User size={16} /></span>
                 <span className="gov-profile-online" aria-hidden="true" />
               </button>
-
               {activeMenu === 'profile' && (
                 <div className="gov-profile-card" role="menu">
                   <div className="gov-profile-card-head">
-                    <span className="gov-profile-card-avatar" style={{ background: userAccent }}>
-                      {userInitials}
-                    </span>
+                    <span className="gov-profile-card-avatar" style={{ background: userAccent }}>{userInitials}</span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="gov-profile-name">{user.name}</div>
                       <div className="gov-profile-email">{user.email}</div>
-                      <span
-                        className="gov-profile-role-pill"
-                        style={{ color: userAccent, borderColor: `${userAccent}40`, background: `${userAccent}12` }}
-                      >
+                      <span className="gov-profile-role-pill" style={{ color: userAccent, borderColor: `${userAccent}40`, background: `${userAccent}12` }}>
                         {user.customRole || roleMeta?.label || roleMeta?.short || user.role}
                       </span>
                     </div>
                   </div>
-
                   <div className="gov-profile-menu-list">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="gov-profile-item"
-                      onClick={() => {
-                        closeNow();
-                        navigate(userDashboardRoute);
-                      }}
-                    >
-                      <span className="gov-profile-item-ico" style={{ color: userAccent, background: `${userAccent}14` }}>
-                        <LayoutDashboard size={15} />
-                      </span>
-                      <span className="gov-profile-item-text">
-                        <strong>Dashboard</strong>
-                        <small>{roleMeta?.short || user.role} portal</small>
-                      </span>
+                    <button type="button" role="menuitem" className="gov-profile-item" onClick={() => { closeNow(); navigate(userDashboardRoute); }}>
+                      <span className="gov-profile-item-ico" style={{ color: userAccent, background: `${userAccent}14` }}><LayoutDashboard size={15} /></span>
+                      <span className="gov-profile-item-text"><strong>Dashboard</strong><small>{roleMeta?.short || user.role} portal</small></span>
                       <ArrowRight size={13} className="gov-profile-arrow" />
                     </button>
-
-                    <Link
-                      to="/settings"
-                      role="menuitem"
-                      className="gov-profile-item"
-                      onClick={closeNow}
-                    >
-                      <span className="gov-profile-item-ico" style={{ color: '#475569', background: '#f1f5f9' }}>
-                        <Settings size={15} />
-                      </span>
-                      <span className="gov-profile-item-text">
-                        <strong>Profile Settings</strong>
-                        <small>Account &amp; preferences</small>
-                      </span>
+                    <Link to="/settings" role="menuitem" className="gov-profile-item" onClick={closeNow}>
+                      <span className="gov-profile-item-ico" style={{ color: '#475569', background: '#f1f5f9' }}><Settings size={15} /></span>
+                      <span className="gov-profile-item-text"><strong>Profile Settings</strong><small>Account &amp; preferences</small></span>
                       <ArrowRight size={13} className="gov-profile-arrow" />
                     </Link>
                   </div>
-
                   <div className="gov-profile-card-foot">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="gov-profile-logout"
-                      onClick={() => {
-                        closeNow();
-                        logout();
-                        navigate('/');
-                      }}
-                    >
+                    <button type="button" role="menuitem" className="gov-profile-logout" onClick={() => { closeNow(); logout(); navigate('/'); }}>
                       <LogOut size={15} /> Logout
                     </button>
                   </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -13,11 +13,11 @@ import {
   Send,
 } from 'lucide-react';
 import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import PublicNavbar from '../components/PublicNavbar';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
 import SiteFooter from '../components/SiteFooter';
-import { REGIONAL_OFFICES } from '../data/careersData';
 import '../styles/HomePage.css';
 import '../styles/PublicPages.css';
 
@@ -43,26 +43,10 @@ const STATES = [
   'Other',
 ];
 
-const FAQS = [
-  {
-    q: 'How fast does the Regional Operations Desk respond?',
-    a: 'Routine inquiries are answered within one working day (Mon–Sat, 9 AM – 6 PM IST). Active highway blockage or relief requests are routed straight to the 24×7 emergency desk.',
-  },
-  {
-    q: 'How can a logistics company register its fleet on the portal?',
-    a: 'Submit the form here with topic "Logistics Company Onboarding", or create an account with the Logistics Manager role. Our team reviews credentials and enables fleet dispatch access.',
-  },
-  {
-    q: 'Can citizens report a damaged bridge or landslide without logging in?',
-    a: 'Yes. You can report road issues directly from the Citizen Portal or send details using this form. District officers verify the alert before publishing it on the live map.',
-  },
-  {
-    q: 'Which languages does support cover?',
-    a: 'Helpdesk assistance is available in English, Hindi, Nepali, Bengali, and Bhojpuri.',
-  },
-];
-
 export default function ContactPage() {
+  const [offices, setOffices] = useState([]);
+  const [faqs, setFaqs] = useState([]);
+  const [loadingMeta, setLoadingMeta] = useState(true);
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -75,6 +59,24 @@ export default function ContactPage() {
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);
   const [openFaq, setOpenFaq] = useState(0);
+
+  const loadDirectory = useCallback(() => {
+    Promise.all([api.getOffices(), api.getFaqs()])
+      .then(([offRes, faqRes]) => {
+        setOffices(offRes.offices || []);
+        setFaqs(faqRes.faqs || []);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingMeta(false));
+  }, []);
+
+  useEffect(() => {
+    loadDirectory();
+  }, [loadDirectory]);
+
+  useLiveRefresh(loadDirectory, 30000);
+
+  const hq = offices.find((o) => o.isHQ) || offices[0] || null;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -113,8 +115,8 @@ export default function ContactPage() {
             Reach our Guwahati headquarters or any of our regional desks directly.
           </p>
           <div className="pub-hero-actions">
-            <a href="tel:+913612004500" className="btn btn-primary" style={{ background: '#14b8a6', color: '#052e2b', fontWeight: 800 }}>
-              <Phone size={15} /> +91 361 200 4500
+            <a href={`tel:${(hq?.phone || '').replace(/\s+/g, '')}`} className="btn btn-primary" style={{ background: '#14b8a6', color: '#052e2b', fontWeight: 800 }}>
+              <Phone size={15} /> {hq?.phone || 'Call Operations Desk'}
             </a>
             <Link to="/emergency/dashboard" className="btn btn-outline" style={{ borderColor: 'rgba(253,186,116,0.7)', color: '#ffedd5', background: 'rgba(194,65,12,0.28)' }}>
               <AlertTriangle size={15} /> 24×7 Emergency Console
@@ -252,9 +254,11 @@ export default function ContactPage() {
               <h2 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 800, color: '#0f172a' }}>Regional Offices</h2>
               <p style={{ margin: 0, fontSize: 13.2, color: '#64748b' }}>Direct coordination hubs across North East India.</p>
             </div>
-            {REGIONAL_OFFICES.map((office) => (
+            {loadingMeta && offices.length === 0 ? (
+              <div className="pub-info-card">Loading regional offices from MongoDB Atlas…</div>
+            ) : offices.map((office) => (
               <div
-                key={office.city}
+                key={office.id || office.city}
                 className="pub-office-card"
                 style={{ '--office-col': office.accent }}
               >
@@ -293,8 +297,10 @@ export default function ContactPage() {
             <p>Common questions from transporters, officers, and residents.</p>
           </div>
           <div style={{ display: 'grid', gap: 10 }}>
-            {FAQS.map((item, idx) => (
-              <div key={item.q} className="pub-faq-item">
+            {loadingMeta && faqs.length === 0 ? (
+              <div className="pub-info-card">Loading FAQs…</div>
+            ) : faqs.map((item, idx) => (
+              <div key={item.id || item.q} className="pub-faq-item">
                 <button
                   type="button"
                   className="pub-faq-q"

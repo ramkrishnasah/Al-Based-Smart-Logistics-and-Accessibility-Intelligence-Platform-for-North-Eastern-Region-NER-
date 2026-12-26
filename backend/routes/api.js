@@ -248,7 +248,40 @@ router.get('/overview', optionalAuth, (req, res) => {
     (n) => n.targetRoles.includes('all') || n.targetRoles.includes(activeRole) || activeRole === 'admin' || activeRole === 'guest'
   );
 
+  const topRisks = risks.sort((a, b) => b.compositeRisk - a.compositeRisk).slice(0, 6);
+  const scenarioPalette = [
+    { accent: '#0f766e', soft: '#f0fdfa' },
+    { accent: '#be123c', soft: '#fff1f2' },
+    { accent: '#b45309', soft: '#fffbeb' },
+  ];
+  const nodeById = new Map(store.nodes.map((n) => [n.id, n]));
+  const corridorScenarios = topRisks.slice(0, 3).map((r, idx) => {
+    const edge = store.edges.find((e) => e.id === r.edgeId);
+    const fromNode = edge ? nodeById.get(edge.from) : null;
+    const toNode = edge ? nodeById.get(edge.to) : null;
+    const palette = scenarioPalette[idx % scenarioPalette.length];
+    const isBlocked = edge?.status === 'blocked';
+    return {
+      id: r.edgeId,
+      tag: `${fromNode?.state || 'NER'} · ${isBlocked ? 'Corridor Blocked' : 'Elevated Risk Watch'}`,
+      title: `${edge?.highway || 'Corridor'} ${fromNode?.name || ''}–${toNode?.name || ''} ${isBlocked ? 'Detour' : 'Risk Watch'}`,
+      desc: isBlocked
+        ? `Live road status reports ${edge?.highway || 'this route'} blocked. Preview the safest alternate detour from ${fromNode?.name || r.edgeId} to ${toNode?.name || ''}.`
+        : `Predicted composite risk is ${r.compositeRisk}/100 under current weather and terrain inputs. Check safest routing before dispatch.`,
+      accent: palette.accent,
+      soft: palette.soft,
+      from: edge?.from || 'GHY',
+      to: edge?.to || 'SIL',
+      mode: 'safest',
+      rain: rainfallMultiplier > 1 ? rainfallMultiplier : isBlocked ? 1.4 : 1.2,
+      beforeLabel: `${edge?.highway || 'Segment'} ${fromNode?.name || ''}–${toNode?.name || ''}`,
+      beforeStatus: isBlocked ? 'BLOCKED' : String(r.level || 'HIGH').toUpperCase(),
+      beforeRisk: `${r.compositeRisk}/100`,
+    };
+  });
+
   res.json({
+    lastUpdated: new Date().toISOString(),
     kpis: {
       activeShipments: store.shipments.filter((s) => s.status === 'in_transit' || s.status === 'delayed').length,
       delayedShipments: store.shipments.filter((s) => s.status === 'delayed').length,
@@ -256,6 +289,9 @@ router.get('/overview', optionalAuth, (req, res) => {
       blockedRoads,
       highRiskRoads,
       totalRoads: store.edges.length,
+      totalNodes: store.nodes.length,
+      totalWarehouses: store.warehouses.length,
+      totalStates: STATES.length,
       activeVehicles: store.vehicles.filter((v) => v.status === 'in_transit').length,
       totalVehicles: store.vehicles.length,
       avgAccessScore,
@@ -264,6 +300,8 @@ router.get('/overview', optionalAuth, (req, res) => {
       anomalyCount: anomalies.length,
       lowStockCount: lowStockItems.length,
       totalUsers: store.users.length,
+      openRolesCount: (store.careerRoles || []).filter((j) => j.status !== 'closed').length,
+      regionalOfficesCount: (store.regionalOffices || []).length,
     },
     stateSummary: STATES.map((st) => {
       const stNodes = accessibility.filter((a) => a.state === st);
@@ -280,7 +318,8 @@ router.get('/overview', optionalAuth, (req, res) => {
         shipments: store.shipments.filter((s) => stNodeIds.has(s.destination)).length,
       };
     }),
-    topRisks: risks.sort((a, b) => b.compositeRisk - a.compositeRisk).slice(0, 6),
+    topRisks,
+    corridorScenarios,
     isolatedLocations: accessibility.slice(0, 5),
     anomalies,
     lowStockItems,
@@ -1674,6 +1713,82 @@ router.post('/careers/apply', (req, res) => {
 router.get('/admin/career-applications', authRequired, requireRoles('admin'), (_req, res) => {
   const store = loadStore();
   res.json({ applications: store.careerApplications || [] });
+});
+
+// ---------- Live MongoDB Public Directory Endpoints (Zero Hardcoded Data) ----------
+router.get('/careers/roles', (_req, res) => {
+  const store = loadStore();
+  const roles = (store.careerRoles || []).filter((r) => r.status !== 'closed');
+  res.json({ roles, lastUpdated: new Date().toISOString() });
+});
+
+router.post('/admin/careers/roles', authRequired, requireRoles('admin'), (req, res) => {
+  const { title, department = 'Operations', location = 'Guwahati, Assam', workMode = 'Hybrid', type = 'Full-Time', experience = '1–3 years', salary = 'Competitive', summary = '', skills = [] } = req.body || {};
+  if (!title || String(title).trim().length < 3) {
+    return res.status(400).json({ message: 'Role title is required.' });
+  }
+  const store = loadStore();
+  if (!Array.isArray(store.careerRoles)) store.careerRoles = [];
+  const role = {
+    id: nextId('NER-JOB', store.careerRoles),
+    title: String(title).trim().slice(0, 100),
+    department: String(department).trim().slice(0, 50),
+    location: String(location).trim().slice(0, 80),
+    workMode: String(workMode).trim().slice(0, 30),
+    type: String(type).trim().slice(0, 30),
+    experience: String(experience).trim().slice(0, 40),
+    salary: String(salary).trim().slice(0, 40),
+    summary: String(summary).trim().slice(0, 500),
+    skills: Array.isArray(skills) ? skills : String(skills).split(',').map((s) => s.trim()).filter(Boolean),
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  store.careerRoles.unshift(role);
+  logAudit(store, req.user.name, 'CREATE_CAREER_ROLE', `Published role ${role.id}: ${role.title}`);
+  saveStore(store);
+  res.status(201).json({ role });
+});
+
+router.delete('/admin/careers/roles/:id', authRequired, requireRoles('admin'), (req, res) => {
+  const store = loadStore();
+  const idx = (store.careerRoles || []).findIndex((r) => r.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ message: 'Role not found.' });
+  const [removed] = store.careerRoles.splice(idx, 1);
+  logAudit(store, req.user.name, 'DELETE_CAREER_ROLE', `Removed role ${removed.id}: ${removed.title}`);
+  saveStore(store);
+  res.json({ deleted: removed.id });
+});
+
+router.get('/offices', (_req, res) => {
+  const store = loadStore();
+  res.json({ offices: store.regionalOffices || [], lastUpdated: new Date().toISOString() });
+});
+
+router.get('/faqs', (_req, res) => {
+  const store = loadStore();
+  const faqs = [...(store.faqs || [])].sort((a, b) => (a.order || 99) - (b.order || 99));
+  res.json({ faqs, lastUpdated: new Date().toISOString() });
+});
+
+router.get('/public/content', (_req, res) => {
+  const store = loadStore();
+  const roles = (store.careerRoles || []).filter((r) => r.status !== 'closed');
+  const offices = store.regionalOffices || [];
+  const faqs = [...(store.faqs || [])].sort((a, b) => (a.order || 99) - (b.order || 99));
+  res.json({
+    roles,
+    offices,
+    faqs,
+    counts: {
+      states: STATES.length,
+      nodes: store.nodes.length,
+      roads: store.edges.length,
+      warehouses: store.warehouses.length,
+      openRoles: roles.length,
+      offices: offices.length,
+    },
+    lastUpdated: new Date().toISOString(),
+  });
 });
 
 module.exports = router;

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { useAuth } from '../context/AuthContext';
 import { BarChart } from '../components/Charts';
 
@@ -126,6 +127,8 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
     loadAll().catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  useLiveRefresh(() => { loadAll().catch(() => {}); }, 20000);
 
   async function compareRoutes() {
     const modes = ['safest', 'balanced', 'fastest', 'shortest'];

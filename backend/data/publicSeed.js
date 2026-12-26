@@ -1,4 +1,4 @@
-export const OPEN_ROLES = [
+const DEFAULT_CAREER_ROLES = [
   {
     id: 'NER-GIS-2027-01',
     title: 'Senior GIS & Spatial Data Engineer',
@@ -11,6 +11,7 @@ export const OPEN_ROLES = [
     summary:
       'Maintain district boundaries, highway elevation models, PostGIS routing layers, and seasonal landslide risk zones across all eight North Eastern states.',
     skills: ['PostGIS', 'MapLibre / Leaflet', 'GeoJSON', 'Python'],
+    status: 'open',
   },
   {
     id: 'NER-OPS-2027-02',
@@ -24,6 +25,7 @@ export const OPEN_ROLES = [
     summary:
       'Coordinate with state highway desks and district officers to verify blockages, validate detour safety, and keep freight advisories current during monsoon months.',
     skills: ['Highway Ops', 'Incident Response', 'Coordination', 'Excel / GIS'],
+    status: 'open',
   },
   {
     id: 'NER-ENG-2027-03',
@@ -37,6 +39,7 @@ export const OPEN_ROLES = [
     summary:
       'Build reliable APIs, offline-capable driver companion views, and real-time fleet tracking interfaces used daily by transport teams and citizens.',
     skills: ['React', 'Node.js', 'MongoDB Atlas', 'REST APIs'],
+    status: 'open',
   },
   {
     id: 'NER-DRR-2027-04',
@@ -50,6 +53,7 @@ export const OPEN_ROLES = [
     summary:
       'Plan pre-positioned medicine and ration staging in high-altitude corridors, run monsoon drill simulations, and support rapid relief dispatch.',
     skills: ['Disaster Logistics', 'Cold Chain', 'Supply Staging', 'SOP Design'],
+    status: 'open',
   },
   {
     id: 'NER-DATA-2027-05',
@@ -63,6 +67,7 @@ export const OPEN_ROLES = [
     summary:
       'Analyze district travel-time gaps, seasonal freight volume shifts, and underserved village connectivity to guide new warehouse and bridge planning.',
     skills: ['SQL', 'Forecasting', 'Python / Pandas', 'Dashboards'],
+    status: 'open',
   },
   {
     id: 'NER-SUP-2027-06',
@@ -76,11 +81,13 @@ export const OPEN_ROLES = [
     summary:
       'Help fleet owners, warehouse staff, and local residents use the portal smoothly in English, Hindi, Nepali, Bengali, and regional languages.',
     skills: ['Customer Support', 'Regional Languages', 'Training', 'Operations'],
+    status: 'open',
   },
 ];
 
-export const REGIONAL_OFFICES = [
+const DEFAULT_REGIONAL_OFFICES = [
   {
+    id: 'OFF-GHY-01',
     city: 'Guwahati (HQ)',
     state: 'Assam',
     address: 'Regional Operations Desk, GS Road, Dispur, Guwahati — 781006',
@@ -88,8 +95,10 @@ export const REGIONAL_OFFICES = [
     email: 'helpdesk@nerlogistics.in',
     hours: 'Mon–Sat · 9:00 AM – 6:00 PM IST',
     accent: '#0f766e',
+    isHQ: true,
   },
   {
+    id: 'OFF-SHL-02',
     city: 'Shillong Hub',
     state: 'Meghalaya',
     address: 'NH-6 Corridor Coordination Office, Polo Hills, Shillong — 793001',
@@ -97,8 +106,10 @@ export const REGIONAL_OFFICES = [
     email: 'meghalaya@nerlogistics.in',
     hours: 'Mon–Sat · 9:30 AM – 5:30 PM IST',
     accent: '#1d4ed8',
+    isHQ: false,
   },
   {
+    id: 'OFF-GTK-03',
     city: 'Gangtok Desk',
     state: 'Sikkim',
     address: 'Hill Route & Relief Staging Cell, MG Marg Annex, Gangtok — 737101',
@@ -106,8 +117,10 @@ export const REGIONAL_OFFICES = [
     email: 'sikkim@nerlogistics.in',
     hours: 'Mon–Sat · 9:00 AM – 5:30 PM IST',
     accent: '#7c3aed',
+    isHQ: false,
   },
   {
+    id: 'OFF-IMP-04',
     city: 'Imphal Center',
     state: 'Manipur',
     address: 'Eastern Valley Freight Facilitation Desk, Kangla Road, Imphal — 795001',
@@ -115,5 +128,39 @@ export const REGIONAL_OFFICES = [
     email: 'manipur@nerlogistics.in',
     hours: 'Mon–Fri · 9:30 AM – 5:30 PM IST',
     accent: '#b45309',
+    isHQ: false,
   },
 ];
+
+const DEFAULT_FAQS = [
+  {
+    id: 'FAQ-01',
+    q: 'How fast does the Regional Operations Desk respond?',
+    a: 'Routine inquiries are answered within one working day (Mon–Sat, 9 AM – 6 PM IST). Active highway blockage or relief requests are routed straight to the 24×7 emergency desk.',
+    order: 1,
+  },
+  {
+    id: 'FAQ-02',
+    q: 'How can a logistics company register its fleet on the portal?',
+    a: 'Submit the form here with topic "Logistics Company Onboarding", or create an account with the Logistics Manager role. Our team reviews credentials and enables fleet dispatch access.',
+    order: 2,
+  },
+  {
+    id: 'FAQ-03',
+    q: 'Can citizens report a damaged bridge or landslide without logging in?',
+    a: 'Yes. You can report road issues directly from the Citizen Portal or send details using this form. District officers verify the alert before publishing it on the live map.',
+    order: 3,
+  },
+  {
+    id: 'FAQ-04',
+    q: 'Which languages does support cover?',
+    a: 'Helpdesk assistance is available in English, Hindi, Nepali, Bengali, and Bhojpuri.',
+    order: 4,
+  },
+];
+
+module.exports = {
+  DEFAULT_CAREER_ROLES,
+  DEFAULT_REGIONAL_OFFICES,
+  DEFAULT_FAQS,
+};

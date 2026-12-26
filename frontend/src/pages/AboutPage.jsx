@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,6 +12,8 @@ import {
   Users,
   Warehouse,
 } from 'lucide-react';
+import { api } from '../services/api';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import PublicNavbar from '../components/PublicNavbar';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
@@ -103,6 +105,15 @@ const STATES_COVERED = [
 ];
 
 export default function AboutPage() {
+  const [liveOverview, setLiveOverview] = useState(null);
+  const load = useCallback(() => {
+    api.getOverview().then(setLiveOverview).catch(() => {});
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, 25000);
+  const kpis = liveOverview?.kpis;
+  const liveStates = liveOverview?.stateSummary || [];
+
   return (
     <div className="gov-page">
       <PublicNavbar />
@@ -132,20 +143,20 @@ export default function AboutPage() {
       <div className="gov-wrap">
         <div className="pub-kpi-strip">
           <div className="pub-kpi-card">
-            <strong>8 States</strong>
+            <strong>{kpis ? `${kpis.totalStates} States` : '—'}</strong>
             <span>Unified North Eastern corridor view</span>
           </div>
           <div className="pub-kpi-card">
-            <strong>27 GIS Hubs</strong>
+            <strong>{kpis ? `${kpis.totalNodes} GIS Hubs` : '—'}</strong>
             <span>Connected towns, depots &amp; checkpoints</span>
           </div>
           <div className="pub-kpi-card">
-            <strong>8 Role Portals</strong>
-            <span>Tailored screens with strict role login</span>
+            <strong>{kpis ? `${kpis.totalRoads} Corridors` : '—'}</strong>
+            <span>Live highway segments tracked in Atlas</span>
           </div>
           <div className="pub-kpi-card">
-            <strong>24×7 Ready</strong>
-            <span>Monsoon detour &amp; relief tracking</span>
+            <strong>{kpis ? `${kpis.totalWarehouses} Depots` : '—'}</strong>
+            <span>Active storage hubs ready for dispatch</span>
           </div>
         </div>
       </div>
@@ -184,15 +195,30 @@ export default function AboutPage() {
           </div>
 
           <div className="pub-grid-4">
-            {STATES_COVERED.map((st) => (
-              <div key={st.name} className="pub-info-card" style={{ padding: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
-                  <MapPin size={15} color="#0f766e" />
-                  <strong style={{ fontSize: 14.5, color: '#0f172a' }}>{st.name}</strong>
+            {STATES_COVERED.map((st) => {
+              const live = liveStates.find((x) => x.state === st.name);
+              return (
+                <div key={st.name} className="pub-info-card" style={{ padding: 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 7, marginBottom: 6 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <MapPin size={15} color="#0f766e" />
+                      <strong style={{ fontSize: 14.5, color: '#0f172a' }}>{st.name}</strong>
+                    </span>
+                    {live && (
+                      <span className="badge badge-green" style={{ fontSize: 10 }}>
+                        {live.avgAccessibility}%
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: 12.6 }}>{st.note}</p>
+                  {live && (
+                    <div style={{ marginTop: 8, fontSize: 11.2, fontWeight: 700, color: '#475569' }}>
+                      {live.locations} hubs · {live.shipments} shipments · {live.blockedRoads} blocked
+                    </div>
+                  )}
                 </div>
-                <p style={{ fontSize: 12.6 }}>{st.note}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

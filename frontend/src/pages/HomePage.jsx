@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -25,6 +25,7 @@ import {
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import PublicNavbar from '../components/PublicNavbar';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import AuthSlideDrawer from '../components/AuthSlideDrawer';
 import AiChatbot from '../components/AiChatbot';
 import SiteFooter from '../components/SiteFooter';
@@ -244,7 +245,7 @@ export default function HomePage() {
     }
   }
 
-  useEffect(() => {
+  const loadLive = useCallback(() => {
     api
       .getOverview(1)
       .then((d) => {
@@ -259,10 +260,16 @@ export default function HomePage() {
         setEdges(g.edges || []);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadLive();
     runRouteSearch('GHY', 'SIL', 'safest');
     runTrackSearch('SHP-101');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLiveRefresh(loadLive, 20000);
 
   async function runRouteSearch(f = from, t = to, m = routeMode) {
     if (!f || !t || f === t) return;
@@ -302,7 +309,7 @@ export default function HomePage() {
     {
       title: 'Smart Route Optimization',
       desc: 'AI-based A* & Dijkstra routing balancing distance, ETA, terrain & blockages.',
-      stat: `${overview?.kpis?.totalRoads ?? 35} Corridors`,
+      stat: overview ? `${overview.kpis.totalRoads} Corridors` : 'Loading…',
       route: '/map',
       accent: '#0d9488',
       grad: 'linear-gradient(135deg, #0d9488 0%, #10b981 100%)',
@@ -315,7 +322,7 @@ export default function HomePage() {
     {
       title: 'Vehicle & Fleet Tracking',
       desc: 'Live GPS telemetry, shipment milestones, driver updates & anomaly flags.',
-      stat: `${overview?.kpis?.activeVehicles ?? 6}/${overview?.kpis?.totalVehicles ?? 8} Active`,
+      stat: overview ? `${overview.kpis.activeVehicles}/${overview.kpis.totalVehicles} Active` : 'Loading…',
       route: '/shipments',
       accent: '#1d4ed8',
       grad: 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
@@ -328,7 +335,7 @@ export default function HomePage() {
     {
       title: 'Disaster Risk Intelligence',
       desc: 'Landslide & flood risk indicators reacting to rainfall, slope & river proximity.',
-      stat: `${overview?.kpis?.highRiskRoads ?? 7} High Risk`,
+      stat: overview ? `${overview.kpis.highRiskRoads} High Risk` : 'Loading…',
       route: '/risk-ai',
       accent: '#dc2626',
       grad: 'linear-gradient(135deg, #dc2626 0%, #ea580c 100%)',
@@ -341,7 +348,7 @@ export default function HomePage() {
     {
       title: 'Accessibility Intelligence',
       desc: 'Weighted connectivity scores, remote village alerts & essential facility maps.',
-      stat: `${overview?.kpis?.avgAccessScore ?? 66}/100 Avg`,
+      stat: overview ? `${overview.kpis.avgAccessScore}/100 Avg` : 'Loading…',
       route: '/accessibility',
       accent: '#15803d',
       grad: 'linear-gradient(135deg, #16a34a 0%, #22c55e 100%)',
@@ -354,7 +361,7 @@ export default function HomePage() {
     {
       title: 'Smart Warehouse & Stock',
       desc: 'Multi-depot inventory ledger, incoming/outgoing goods & reorder warnings.',
-      stat: `${overview?.kpis?.lowStockCount ?? 2} Low SKUs`,
+      stat: overview ? `${overview.kpis.lowStockCount} Low SKUs` : 'Loading…',
       route: '/warehouse',
       accent: '#7c3aed',
       grad: 'linear-gradient(135deg, #7c3aed 0%, #9333ea 100%)',
@@ -367,7 +374,7 @@ export default function HomePage() {
     {
       title: 'Emergency Response Ops',
       desc: 'Disaster alerts, safe detour corridor planning & priority essential supplies.',
-      stat: `${overview?.kpis?.activeEmergencies ?? 3} Active`,
+      stat: overview ? `${overview.kpis.activeEmergencies} Active` : 'Loading…',
       route: '/emergencies',
       accent: '#ea580c',
       grad: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
@@ -469,7 +476,7 @@ export default function HomePage() {
             <h1 className="gov-hero-title">
               Smart Logistics and Regional<br />
               Connectivity Portal<br />
-              for <span className="blue">North Eastern Region (NER)</span>
+              for <span className="blue">North Eastern Region (NER) India</span>
             </h1>
 
             <p className="gov-hero-tag">
@@ -494,19 +501,19 @@ export default function HomePage() {
 
             <div className="gov-hero-stats">
               <div className="gov-hero-stat">
-                <strong>8</strong>
+                <strong>{overview?.kpis?.totalStates ?? '—'}</strong>
                 <span>NER States</span>
               </div>
               <div className="gov-hero-stat">
-                <strong>{overview?.kpis?.totalRoads ?? 35}</strong>
+                <strong>{overview?.kpis?.totalRoads ?? '—'}</strong>
                 <span>Corridors Mapped</span>
               </div>
               <div className="gov-hero-stat">
-                <strong>{overview?.kpis?.activeVehicles ?? 6}/{overview?.kpis?.totalVehicles ?? 8}</strong>
+                <strong>{overview ? `${overview.kpis.activeVehicles}/${overview.kpis.totalVehicles}` : '—'}</strong>
                 <span>Active Fleet</span>
               </div>
               <div className="gov-hero-stat">
-                <strong>{overview?.kpis?.avgAccessScore ?? 66}/100</strong>
+                <strong>{overview ? `${overview.kpis.avgAccessScore}/100` : '—'}</strong>
                 <span>Avg Access Score</span>
               </div>
             </div>
