@@ -214,7 +214,7 @@ export default function AuthSlideDrawer() {
 
           {error && <div className="alert-banner" style={{ marginBottom: 10 }}>{error}</div>}
 
-          <form key={mode} onSubmit={handleSubmit} className="grid auth-form-reveal" style={{ gap: 11 }}>
+          <form key={mode} onSubmit={handleSubmit} className="grid auth-mode-switch" style={{ gap: 11 }}>
             {mode === 'register' && (
               <div className="grid grid-2" style={{ gap: 10 }}>
                 <div className="field">

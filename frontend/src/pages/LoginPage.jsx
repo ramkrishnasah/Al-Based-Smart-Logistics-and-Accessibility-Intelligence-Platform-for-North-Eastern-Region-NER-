@@ -298,7 +298,7 @@ export default function LoginPage({ initialMode = 'login' }) {
 
         {error && <div className="alert-banner" style={{ marginBottom: 12 }}>{error}</div>}
 
-        <form onSubmit={handleSubmit} className="grid" style={{ gap: 11 }}>
+        <form key={mode} onSubmit={handleSubmit} className="grid auth-mode-switch" style={{ gap: 11 }}>
           {mode === 'register' && (
             <div className="grid grid-2" style={{ gap: 10 }}>
               <div className="field">

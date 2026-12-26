@@ -279,6 +279,48 @@ export default function HomePage() {
 
   useLiveRefresh(loadLive, 10000);
 
+  // Smooth scroll-reveal observer for Home Page sections
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll('.gov-reveal'));
+    if (!els.length) return undefined;
+    if (typeof IntersectionObserver === 'undefined') {
+      els.forEach((el) => el.classList.add('is-visible'));
+      return undefined;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
+    );
+    els.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+
+  const liveTickerItems = [
+    ...(overview?.stateSummary || []).map((st) => ({
+      id: `st-${st.state}`,
+      dot: st.blockedRoads > 0 ? '#f97316' : '#22c55e',
+      label: `${st.state}`,
+      value: `${st.avgAccessibility}% Access · ${st.shipments} Shipments`,
+      to: '/state/dashboard',
+    })),
+    ...(overview?.activeEmergencies || [])
+      .filter((e) => e.status !== 'resolved')
+      .map((em) => ({
+        id: `em-${em.id}`,
+        dot: '#ef4444',
+        label: `ALERT · ${em.state}`,
+        value: em.title,
+        to: '/emergency/dashboard',
+      })),
+  ];
+
   async function runRouteSearch(f = from, t = to, m = routeMode) {
     if (!f || !t || f === t) return;
     setRouteBusy(true);
@@ -641,7 +683,7 @@ export default function HomePage() {
       )}
 
       {/* Clean White 4-Feature Icon Ribbon */}
-      <section className="gov-ribbon-section">
+      <section className="gov-ribbon-section gov-reveal">
         <div className="gov-wrap" style={{ padding: 0 }}>
           <div className="gov-ribbon-grid">
             <Link to="/map" className="gov-ribbon-item">
@@ -675,8 +717,28 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Overflowing Live Marquee Ticker (real-time MongoDB Atlas feed) */}
+      {liveTickerItems.length > 0 && (
+        <section className="gov-overflow-strip" aria-label="Live regional corridor updates">
+          <div className="gov-overflow-badge">
+            <span className="gov-stat-dot" /> LIVE FEED
+          </div>
+          <div className="gov-overflow-viewport">
+            <div className="gov-overflow-track">
+              {[...liveTickerItems, ...liveTickerItems].map((item, idx) => (
+                <Link key={`${item.id}-${idx}`} to={item.to} className="gov-overflow-chip">
+                  <span className="gov-overflow-dot" style={{ background: item.dot }} />
+                  <strong>{item.label}</strong>
+                  <span>{item.value}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* About the Platform Split Banner */}
-      <section id="about-platform" className="gov-about-section">
+      <section id="about-platform" className="gov-about-section gov-reveal">
         <div className="gov-wrap gov-about-inner">
           <div className="gov-about-photo">
             <img src="/images/ner-3d-logistics.jpg" alt="Scenic North Eastern Region mountains and smart logistics network" />

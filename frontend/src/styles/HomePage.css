@@ -1354,6 +1354,145 @@
   }
 }
 
+/* ---------- Overflow Live Ticker Strip & Scroll-Reveal Animations ---------- */
+.gov-overflow-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(90deg, #07192f 0%, #0b2545 50%, #0f4c5c 100%);
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  overflow: hidden;
+  height: 44px;
+}
+.gov-overflow-badge {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  height: 100%;
+  padding: 0 16px;
+  background: linear-gradient(135deg, #0f766e 0%, #0284c7 100%);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 8px 0 22px rgba(2, 6, 23, 0.45);
+}
+.gov-overflow-viewport {
+  flex: 1;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+}
+.gov-overflow-track {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  padding: 0 14px;
+  animation: govOverflowScroll 36s linear infinite;
+}
+.gov-overflow-strip:hover .gov-overflow-track {
+  animation-play-state: paused;
+}
+.gov-overflow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #e2e8f0;
+  font-size: 11.8px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.gov-overflow-chip:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(94, 234, 212, 0.65);
+  transform: translateY(-1px);
+  color: #ffffff;
+}
+.gov-overflow-chip strong {
+  color: #7dd3fc;
+  font-weight: 800;
+}
+.gov-overflow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+@keyframes govOverflowScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Smooth Scroll-Reveal */
+.gov-reveal {
+  opacity: 0;
+  transform: translateY(28px) scale(0.985);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.gov-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Floating ambient overflow glow inside hero/about */
+.gov-about-section {
+  position: relative;
+  overflow: hidden;
+}
+.gov-about-section::before {
+  content: '';
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 184, 166, 0.14), transparent 70%);
+  top: -120px;
+  right: -80px;
+  pointer-events: none;
+  animation: govFloatOrb 9s ease-in-out infinite alternate;
+}
+.gov-about-section::after {
+  content: '';
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.12), transparent 70%);
+  bottom: -110px;
+  left: -60px;
+  pointer-events: none;
+  animation: govFloatOrb 11s ease-in-out infinite alternate-reverse;
+}
+@keyframes govFloatOrb {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(26px, -22px) scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gov-overflow-track,
+  .gov-about-section::before,
+  .gov-about-section::after {
+    animation: none;
+  }
+  .gov-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
 .gov-hero-open-map-pill {
   display: inline-flex;
   align-items: center;
