@@ -170,7 +170,7 @@ export default function AdminPage() {
     return <div className="card card-pad muted">Loading live MongoDB Atlas Admin Panel…</div>;
   }
 
-  const { widgets: w, database, subscriptions = [], users, roleMeta, organizations, failedLogins, platformSettings, auditLogs } = dash;
+  const { widgets: w, database, subscriptions = [], contactMessages = [], careerApplications = [], users, roleMeta, organizations, failedLogins, platformSettings, auditLogs } = dash;
   const colEntries = Object.entries(database?.collectionCounts || {});
   const totalDocs = colEntries.reduce((s, [, c]) => s + Number(c || 0), 0);
   const securityScore = Math.max(76, 98 - Math.min(18, (failedLogins?.length || 0) * 2));
@@ -229,6 +229,7 @@ export default function AdminPage() {
               ['overview', 'Overview & Atlas'],
               ['users', `Users & Roles (${users.length})`],
               ['orgs', `Approvals (${w.pendingApprovals})`],
+              ['contacts', `Contact Inbox (${contactMessages.length})`],
               ['subs', `Subscribers (${subscriptions.length})`],
               ['ai', 'Modules & Settings'],
               ['security', 'Security & Audit'],
@@ -491,6 +492,88 @@ export default function AdminPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Contact Inquiries from Active Contact Card & Contact Page (MongoDB Atlas) */}
+      {tab === 'contacts' && (
+        <div className="grid" style={{ gap: 16 }}>
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title"><Mail size={16} color="#0f766e" /> Contact Card &amp; Helpdesk Messages (MongoDB Atlas)</div>
+              <span className="badge badge-green">{contactMessages.length} Stored</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>ID</th><th>Sender</th><th>State / Topic</th><th>Message</th><th>Status</th><th>Received</th></tr>
+                </thead>
+                <tbody>
+                  {contactMessages.length === 0 ? (
+                    <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 20 }}>No contact messages yet. Submit the navbar Contact card or Contact page to save directly to MongoDB Atlas.</td></tr>
+                  ) : (
+                    contactMessages.map((m) => (
+                      <tr key={m.id}>
+                        <td className="mono text-xs muted">{m.id}</td>
+                        <td>
+                          <strong>{m.name}</strong>
+                          <div className="text-xs muted">{m.email}{m.phone ? ` · ${m.phone}` : ''}</div>
+                        </td>
+                        <td>
+                          <span className="badge badge-blue">{m.state}</span>
+                          <div className="text-xs muted" style={{ marginTop: 3 }}>{m.topic}</div>
+                        </td>
+                        <td style={{ maxWidth: 280, fontSize: 12.5 }}>{m.message}</td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ fontSize: 11.5, padding: '4px 8px', height: 30 }}
+                            value={m.status || 'received'}
+                            onChange={async (e) => {
+                              await api.updateContactMessage(m.id, e.target.value);
+                              load();
+                            }}
+                          >
+                            <option value="received">received</option>
+                            <option value="in_review">in_review</option>
+                            <option value="resolved">resolved</option>
+                          </select>
+                        </td>
+                        <td className="text-xs muted">{m.createdAt ? new Date(m.createdAt).toLocaleString('en-IN') : '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title"><Users size={16} color="#6d28d9" /> Career Applications (MongoDB Atlas)</div>
+              <span className="badge badge-blue">{careerApplications.length} Stored</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead><tr><th>ID</th><th>Applicant</th><th>Role</th><th>State / Exp</th><th>Submitted</th></tr></thead>
+                <tbody>
+                  {careerApplications.length === 0 ? (
+                    <tr><td colSpan="5" className="muted" style={{ textAlign: 'center', padding: 18 }}>No career applications yet.</td></tr>
+                  ) : (
+                    careerApplications.map((a) => (
+                      <tr key={a.id}>
+                        <td className="mono text-xs muted">{a.id}</td>
+                        <td><strong>{a.name}</strong><div className="text-xs muted">{a.email}</div></td>
+                        <td><strong>{a.roleTitle}</strong><div className="text-xs muted">{a.roleId}</div></td>
+                        <td>{a.state} · {a.experience}</td>
+                        <td className="text-xs muted">{a.createdAt ? new Date(a.createdAt).toLocaleString('en-IN') : '—'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

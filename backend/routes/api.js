@@ -1093,6 +1093,8 @@ router.get('/admin/dashboard', authRequired, requireRoles('admin'), (_req, res) 
     },
     database: getDbStatus(),
     subscriptions: store.advisorySubscriptions || [],
+    contactMessages: store.contactMessages || [],
+    careerApplications: store.careerApplications || [],
     users: store.users.map(sanitizeUser),
     roleMeta: store.meta.roleMeta,
     organizations: orgs,
@@ -1650,6 +1652,22 @@ router.post('/contact', (req, res) => {
 router.get('/admin/contact-messages', authRequired, requireRoles('admin', 'gov_authority'), (_req, res) => {
   const store = loadStore();
   res.json({ messages: store.contactMessages || [] });
+});
+
+router.patch('/admin/contact-messages/:id', authRequired, requireRoles('admin', 'gov_authority'), (req, res) => {
+  const allowed = ['received', 'in_review', 'resolved'];
+  const status = String(req.body?.status || '').trim();
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ message: 'Invalid status. Use received, in_review, or resolved.' });
+  }
+  const store = loadStore();
+  const msg = (store.contactMessages || []).find((m) => m.id === req.params.id);
+  if (!msg) return res.status(404).json({ message: 'Contact message not found.' });
+  msg.status = status;
+  msg.updatedAt = new Date().toISOString();
+  logAudit(store, req.user.name, 'UPDATE_CONTACT_MSG', `Marked ${msg.id} as ${status}`);
+  saveStore(store);
+  res.json({ inquiry: msg });
 });
 
 router.post('/careers/apply', (req, res) => {

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bell,
   Briefcase,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Compass,
@@ -18,6 +19,7 @@ import {
   Phone,
   PhoneCall,
   Route,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -79,6 +81,11 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
   const [localNotifs, setLocalNotifs] = useState([]);
   const [liveRoles, setLiveRoles] = useState([]);
   const [liveOffices, setLiveOffices] = useState([]);
+  const [contactPinned, setContactPinned] = useState(false);
+  const [cForm, setCForm] = useState({ name: '', email: '', state: 'Assam', message: '' });
+  const [cBusy, setCBusy] = useState(false);
+  const [cErr, setCErr] = useState('');
+  const [cReceipt, setCReceipt] = useState(null);
 
   const hasOverviewPropRef = useRef(Boolean(overviewProp));
   const hasNotifsPropRef = useRef(Array.isArray(notificationsProp));
@@ -141,6 +148,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
   };
 
   const scheduleClose = () => {
+    if (contactPinned && activeMenu === 'contact') return;
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       setActiveMenu(null);
@@ -152,8 +160,27 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    setContactPinned(false);
     setActiveMenu(null);
   };
+
+  async function handleQuickContact(e) {
+    e.preventDefault();
+    setCErr('');
+    setCBusy(true);
+    try {
+      const res = await api.submitContact({
+        ...cForm,
+        topic: 'Navbar Contact Card',
+      });
+      setCReceipt(res.inquiry || { id: 'SAVED', name: cForm.name });
+      setCForm({ name: '', email: '', state: 'Assam', message: '' });
+    } catch (err) {
+      setCErr(err.message || 'Could not save message right now.');
+    } finally {
+      setCBusy(false);
+    }
+  }
 
   useEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -379,7 +406,7 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
             )}
           </div>
 
-          {/* 5. CONTACT */}
+          {/* 5. CONTACT (Active Card — saves directly to MongoDB backend) */}
           <div className="pn-item-wrap" onMouseEnter={() => openMenu('contact')} onMouseLeave={scheduleClose}>
             <Link
               to="/contact"
@@ -389,29 +416,93 @@ export default function PublicNavbar({ overview: overviewProp, notifications: no
               <PhoneCall size={14} /> Contact
             </Link>
             {activeMenu === 'contact' && (
-              <div className="pn-card pn-card-right" role="dialog" aria-label="Contact preview card">
-                <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)' }}>
-                  <div className="pn-card-head-title"><PhoneCall size={15} /> Contact &amp; Helpdesk</div>
-                  <span className="pn-tag-chip">{liveOffices.length || '—'} Desks</span>
+              <div
+                className="pn-card pn-card-right pn-contact-active-card"
+                role="dialog"
+                aria-label="Active Contact card"
+                onFocusCapture={() => setContactPinned(true)}
+              >
+                <div className="pn-card-head" style={{ background: 'linear-gradient(135deg, #0f172a 0%, #0f766e 100%)' }}>
+                  <div className="pn-card-head-title"><PhoneCall size={15} /> Quick Contact Desk</div>
+                  <span className="pn-live-chip"><span className="pn-live-dot" /> Active</span>
                 </div>
                 <div className="pn-card-body">
-                  <div className="pn-contact-preview">
-                    {hqOffice ? (
-                      <>
-                        <div><MapPin size={13} /> <span>{hqOffice.address}</span></div>
-                        <div><Phone size={13} /> <span>{hqOffice.phone}</span></div>
-                        <div><Mail size={13} /> <span>{hqOffice.email}</span></div>
-                        <div><Clock size={13} /> <span>{hqOffice.hours}</span></div>
-                      </>
-                    ) : (
-                      <div style={{ color: '#64748b' }}>Loading office details…</div>
-                    )}
-                  </div>
-                  <div className="pn-emergency-note">
-                    <AlertTriangle size={13} /> {activeEmergencies} active emergency alert{activeEmergencies === 1 ? '' : 's'} monitored
-                  </div>
+                  {hqOffice && (
+                    <div className="pn-contact-mini-strip">
+                      <span><Phone size={11} /> {hqOffice.phone}</span>
+                      <span><Mail size={11} /> {hqOffice.email}</span>
+                    </div>
+                  )}
+
+                  {cReceipt ? (
+                    <div className="pn-contact-ok">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, color: '#14532d' }}>
+                        <CheckCircle2 size={15} color="#16a34a" /> Saved in Backend!
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#166534' }}>
+                        Ref ID: <strong className="mono">{cReceipt.id}</strong> — stored in MongoDB Atlas.
+                      </div>
+                      <button
+                        type="button"
+                        className="pn-auth-btn"
+                        style={{ padding: '6px 10px', fontSize: 11.5 }}
+                        onClick={() => setCReceipt(null)}
+                      >
+                        Send Another
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleQuickContact} className="pn-contact-form">
+                      <input
+                        className="input pn-input"
+                        required
+                        minLength={2}
+                        value={cForm.name}
+                        onChange={(e) => setCForm({ ...cForm, name: e.target.value })}
+                        placeholder="Your full name *"
+                        aria-label="Your full name"
+                      />
+                      <input
+                        className="input pn-input"
+                        type="email"
+                        required
+                        value={cForm.email}
+                        onChange={(e) => setCForm({ ...cForm, email: e.target.value })}
+                        placeholder="Email address *"
+                        aria-label="Email address"
+                      />
+                      <select
+                        className="select pn-input"
+                        value={cForm.state}
+                        onChange={(e) => setCForm({ ...cForm, state: e.target.value })}
+                        aria-label="State"
+                      >
+                        {['Assam', 'Arunachal Pradesh', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim', 'Other'].map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
+                      </select>
+                      <textarea
+                        className="textarea pn-input"
+                        rows={2}
+                        required
+                        minLength={10}
+                        value={cForm.message}
+                        onChange={(e) => setCForm({ ...cForm, message: e.target.value })}
+                        placeholder="Message (min 10 chars) *"
+                        aria-label="Message"
+                      />
+                      {cErr && <div className="pn-contact-err">{cErr}</div>}
+                      <button type="submit" disabled={cBusy} className="pn-auth-btn is-primary" style={{ background: '#0f766e', borderColor: '#0f766e' }}>
+                        <Send size={13} /> {cBusy ? 'Saving…' : 'Send & Save to Backend'}
+                      </button>
+                    </form>
+                  )}
+
                   <div className="pn-card-links">
-                    <Link to="/contact" onClick={closeNow} className="pn-link-row is-primary"><span>Send Message / Contact Page</span><ArrowRight size={13} /></Link>
+                    <Link to="/contact" onClick={closeNow} className="pn-link-row">
+                      <span>Open Full Contact Page ({liveOffices.length || '—'} Desks)</span>
+                      <ArrowRight size={13} />
+                    </Link>
                   </div>
                 </div>
               </div>

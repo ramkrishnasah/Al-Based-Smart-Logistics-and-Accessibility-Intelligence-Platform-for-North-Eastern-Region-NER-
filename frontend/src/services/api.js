@@ -120,5 +120,6 @@ export const api = {
   getOffices: () => request('/offices'),
   getFaqs: () => request('/faqs'),
   getContactMessages: () => request('/admin/contact-messages'),
+  updateContactMessage: (id, status) => request(`/admin/contact-messages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } }),
   getCareerApplications: () => request('/admin/career-applications'),
 };

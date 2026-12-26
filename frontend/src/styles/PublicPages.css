@@ -43,6 +43,50 @@
 .pn-card-left { left: 0; }
 .pn-card-center { left: 50%; transform: translateX(-50%); animation-name: pnCardCenterIn; }
 .pn-card-right { right: 0; }
+.pn-contact-active-card { width: 320px; }
+.pn-contact-mini-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10.8px;
+  font-weight: 700;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.pn-contact-mini-strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pn-contact-form {
+  display: grid;
+  gap: 7px;
+}
+.pn-input {
+  font-size: 12.2px !important;
+  padding: 7px 9px !important;
+  border-radius: 8px !important;
+}
+.pn-contact-err {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 5px 8px;
+  border-radius: 7px;
+}
+.pn-contact-ok {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+  padding: 11px;
+  display: grid;
+  gap: 6px;
+}
 .pn-notif-card { width: 320px; }
 .pn-services-card {
   top: calc(100% + 12px) !important;
