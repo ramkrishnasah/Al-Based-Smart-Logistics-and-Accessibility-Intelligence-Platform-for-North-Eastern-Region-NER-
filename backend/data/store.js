@@ -141,9 +141,10 @@ async function initStore() {
         }
         const repairedIds = repairMissingIds(merged);
         const seededPublic = ensurePublicCollections(merged);
+        const missingMeta = !mongoData.meta && Boolean(merged.meta);
         memoryStore = merged;
         writeFallbackFile(memoryStore);
-        if (backfilled || repairedIds || seededPublic) {
+        if (backfilled || repairedIds || seededPublic || missingMeta) {
           await syncStoreToMongo(memoryStore);
           if (repairedIds) {
             console.log('[MongoDB] Restored missing document `id` fields and re-synced cleanly to Atlas.');

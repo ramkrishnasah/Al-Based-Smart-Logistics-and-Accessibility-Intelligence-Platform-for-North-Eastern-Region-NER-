@@ -90,6 +90,7 @@ export const api = {
   deleteUser: (id) => request(`/admin/users/${id}`, { method: 'DELETE' }),
   getAdminDashboard: () => request('/admin/dashboard'),
   getHealth: () => request('/health'),
+  syncDb: () => request('/admin/sync-db', { method: 'POST' }),
   subscribeAdvisory: (email) => request('/subscriptions', { method: 'POST', body: { email } }),
   getSubscriptions: () => request('/admin/subscriptions'),
   updateOrganization: (id, status) => request(`/admin/organizations/${id}`, { method: 'PATCH', body: { status } }),

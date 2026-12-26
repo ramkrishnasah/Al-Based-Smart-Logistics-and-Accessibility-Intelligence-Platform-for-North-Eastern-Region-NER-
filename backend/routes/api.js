@@ -36,6 +36,7 @@ function logAudit(store, actor, action, detail) {
 // ---------- Health ----------
 router.get('/health', (_req, res) => {
   const db = getDbStatus();
+  const totalRecords = Object.values(db.collectionCounts || {}).reduce((sum, n) => sum + Number(n || 0), 0);
   res.json({
     status: 'ok',
     service: 'NER Logistics Network API',
@@ -46,9 +47,24 @@ router.get('/health', (_req, res) => {
       dbName: db.dbName,
       host: db.host,
       lastSyncAt: db.lastSyncAt,
+      totalCollections: Object.keys(db.collectionCounts || {}).length,
+      totalRecords,
       collections: db.collectionCounts,
       error: db.connected ? null : db.lastError,
     },
+  });
+});
+
+router.post('/admin/sync-db', authRequired, requireRoles('admin'), async (_req, res) => {
+  const { syncStoreToMongo } = require('../config/db');
+  const store = loadStore();
+  const ok = await syncStoreToMongo(store);
+  const db = getDbStatus();
+  res.json({
+    ok,
+    database: db,
+    totalCollections: Object.keys(db.collectionCounts || {}).length,
+    totalRecords: Object.values(db.collectionCounts || {}).reduce((sum, n) => sum + Number(n || 0), 0),
   });
 });
 

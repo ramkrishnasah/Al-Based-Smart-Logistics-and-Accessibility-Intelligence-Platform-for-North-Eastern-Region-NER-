@@ -136,6 +136,15 @@ async function readStoreFromMongo() {
     hasAnyData = true;
   }
 
+  const metaDoc = await mongoose.connection.db
+    .collection('platform_meta')
+    .findOne({ _key: 'singleton' }, { projection: { _id: 0, _key: 0 } });
+  if (metaDoc) {
+    loaded.meta = metaDoc;
+    counts.meta = 1;
+    hasAnyData = true;
+  }
+
   dbState.collectionCounts = counts;
   return hasAnyData ? loaded : null;
 }
@@ -167,6 +176,16 @@ async function syncStoreToMongo(store) {
         { upsert: true }
       );
       counts.platformSettings = 1;
+    }
+
+    if (store.meta) {
+      const { _id, ...cleanMeta } = store.meta;
+      await mongoose.connection.db.collection('platform_meta').updateOne(
+        { _key: 'singleton' },
+        { $set: { _key: 'singleton', ...cleanMeta } },
+        { upsert: true }
+      );
+      counts.meta = 1;
     }
 
     dbState.collectionCounts = counts;
