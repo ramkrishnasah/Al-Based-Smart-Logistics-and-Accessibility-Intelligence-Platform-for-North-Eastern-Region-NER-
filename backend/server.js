@@ -10,7 +10,9 @@ const PORT = process.env.PORT || 5001;
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
-app.use(morgan('dev'));
+if (!process.env.VERCEL) {
+  app.use(morgan('dev'));
+}
 
 app.use('/api', apiRoutes);
 
@@ -27,4 +29,8 @@ async function start() {
   });
 }
 
-start();
+if (require.main === module) {
+  start();
+}
+
+module.exports = app;

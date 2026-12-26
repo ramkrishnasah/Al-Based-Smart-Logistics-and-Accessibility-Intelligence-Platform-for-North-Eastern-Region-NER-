@@ -1,20 +1,46 @@
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { buildSeedData } = require('./seed');
 const { DEFAULT_CAREER_ROLES, DEFAULT_REGIONAL_OFFICES, DEFAULT_FAQS } = require('./publicSeed');
 const { connectMongo, readStoreFromMongo, syncStoreToMongo, getDbStatus } = require('../config/db');
 
-const STORE_PATH = path.join(__dirname, 'store.json');
+const STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'ner_store.json')
+  : path.join(__dirname, 'store.json');
 
 let memoryStore = null;
 let syncTimer = null;
+let initPromise = null;
+let activeSyncPromise = null;
+
+function writeFallbackFile(data) {
+  try {
+    fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[Store] Local fallback write skipped:', err.message);
+  }
+}
 
 function scheduleMongoSync(data) {
   if (!getDbStatus().connected) return;
+  if (process.env.VERCEL) {
+    activeSyncPromise = syncStoreToMongo(data).catch((err) => {
+      console.warn('[MongoDB] Sync error:', err.message);
+    });
+    return;
+  }
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
-    syncStoreToMongo(data).catch(() => {});
+    activeSyncPromise = syncStoreToMongo(data).catch(() => {});
   }, 250);
+}
+
+async function flushPendingSync() {
+  if (activeSyncPromise) {
+    await activeSyncPromise;
+    activeSyncPromise = null;
+  }
 }
 
 function readLocalFallback() {
@@ -26,7 +52,8 @@ function readLocalFallback() {
     }
   }
   const seeded = buildSeedData();
-  fs.writeFileSync(STORE_PATH, JSON.stringify(seeded, null, 2), 'utf8');
+  ensurePublicCollections(seeded);
+  writeFallbackFile(seeded);
   return seeded;
 }
 
@@ -115,7 +142,7 @@ async function initStore() {
         const repairedIds = repairMissingIds(merged);
         const seededPublic = ensurePublicCollections(merged);
         memoryStore = merged;
-        fs.writeFileSync(STORE_PATH, JSON.stringify(memoryStore, null, 2), 'utf8');
+        writeFallbackFile(memoryStore);
         if (backfilled || repairedIds || seededPublic) {
           await syncStoreToMongo(memoryStore);
           if (repairedIds) {
@@ -128,6 +155,7 @@ async function initStore() {
 
       // First run: seed Atlas from existing local store.json (or fresh buildSeedData)
       memoryStore = readLocalFallback();
+      ensurePublicCollections(memoryStore);
       const ok = await syncStoreToMongo(memoryStore);
       if (ok) {
         console.log(`[MongoDB] Seeded initial NER Logistics collections into Atlas db "${getDbStatus().dbName}".`);
@@ -150,16 +178,28 @@ function loadStore() {
 
 function saveStore(data = memoryStore) {
   memoryStore = data;
-  fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf8');
+  writeFallbackFile(data);
   scheduleMongoSync(memoryStore);
   return memoryStore;
 }
 
 function resetStore() {
   memoryStore = buildSeedData();
-  fs.writeFileSync(STORE_PATH, JSON.stringify(memoryStore, null, 2), 'utf8');
+  ensurePublicCollections(memoryStore);
+  writeFallbackFile(memoryStore);
   scheduleMongoSync(memoryStore);
   return memoryStore;
+}
+
+async function ensureStoreReady() {
+  if (memoryStore && getDbStatus().connected) return memoryStore;
+  if (!initPromise) {
+    initPromise = initStore().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 function nextId(prefix, items) {
@@ -173,6 +213,8 @@ function nextId(prefix, items) {
 
 module.exports = {
   initStore,
+  ensureStoreReady,
+  flushPendingSync,
   loadStore,
   saveStore,
   resetStore,
