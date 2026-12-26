@@ -18,6 +18,8 @@ const ARRAY_COLLECTIONS = [
   'advisories',
   'projects',
   'advisorySubscriptions',
+  'citizenComplaints',
+  'citizenFeedback',
 ];
 
 const COLLECTION_NAME_MAP = {
@@ -38,6 +40,8 @@ const COLLECTION_NAME_MAP = {
   advisories: 'advisories',
   projects: 'infrastructure_projects',
   advisorySubscriptions: 'advisory_subscriptions',
+  citizenComplaints: 'citizen_complaints',
+  citizenFeedback: 'citizen_feedback',
 };
 
 const dbState = {
@@ -100,21 +104,22 @@ async function connectMongo() {
 }
 
 async function readStoreFromMongo() {
-  if (!dbState.connected) return null;
+  if (!dbState.connected || !mongoose.connection.db) return null;
   const counts = {};
   const loaded = {};
   let hasAnyData = false;
 
   for (const key of ARRAY_COLLECTIONS) {
-    const Model = getCollectionModel(key);
-    const docs = await Model.find({}, { _id: 0 }).lean();
+    const colName = COLLECTION_NAME_MAP[key] || key;
+    const docs = await mongoose.connection.db.collection(colName).find({}, { projection: { _id: 0 } }).toArray();
     loaded[key] = docs;
     counts[key] = docs.length;
     if (docs.length > 0) hasAnyData = true;
   }
 
-  const SettingsModel = getSettingsModel();
-  const settingsDoc = await SettingsModel.findOne({ _key: 'singleton' }, { _id: 0, _key: 0 }).lean();
+  const settingsDoc = await mongoose.connection.db
+    .collection('platform_settings')
+    .findOne({ _key: 'singleton' }, { projection: { _id: 0, _key: 0 } });
   if (settingsDoc) {
     loaded.platformSettings = settingsDoc;
     counts.platformSettings = 1;
@@ -126,27 +131,27 @@ async function readStoreFromMongo() {
 }
 
 async function syncStoreToMongo(store) {
-  if (!dbState.connected || !store) return false;
+  if (!dbState.connected || !mongoose.connection.db || !store) return false;
   try {
     const counts = {};
     for (const key of ARRAY_COLLECTIONS) {
       const items = Array.isArray(store[key]) ? store[key] : [];
-      const Model = getCollectionModel(key);
-      await Model.deleteMany({});
+      const colName = COLLECTION_NAME_MAP[key] || key;
+      const col = mongoose.connection.db.collection(colName);
+      await col.deleteMany({});
       if (items.length > 0) {
         const cleanDocs = items.map((doc) => {
           const { _id, ...rest } = doc || {};
           return rest;
         });
-        await Model.insertMany(cleanDocs, { ordered: false });
+        await col.insertMany(cleanDocs, { ordered: false });
       }
       counts[key] = items.length;
     }
 
     if (store.platformSettings) {
-      const SettingsModel = getSettingsModel();
       const { _id, ...cleanSettings } = store.platformSettings;
-      await SettingsModel.updateOne(
+      await mongoose.connection.db.collection('platform_settings').updateOne(
         { _key: 'singleton' },
         { $set: { _key: 'singleton', ...cleanSettings } },
         { upsert: true }

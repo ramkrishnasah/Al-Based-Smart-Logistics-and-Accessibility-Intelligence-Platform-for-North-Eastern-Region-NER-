@@ -1,35 +1,123 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   Bell,
   CloudRain,
   Home,
-  LogIn,
+  LayoutDashboard,
   LogOut,
   Map as MapIcon,
   Menu,
-  UserPlus,
-  Users,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  User,
   X,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { ROLE_DASHBOARD_ROUTES, useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { ROLE_NAV_CONFIG, ROUTE_TITLES } from '../config/roleNav';
 import AiChatbot from './AiChatbot';
 import AuthSlideDrawer from './AuthSlideDrawer';
 import SiteFooter from './SiteFooter';
 
+const SIDEBAR_STORAGE_KEY = 'ner_sidebar_collapsed';
+
 export default function Layout({ children }) {
-  const { user, roleMeta, logout, rainfallMultiplier, setRainfallMultiplier, openAuthDrawer } = useAuth();
+  const { user, roleMeta, logout, rainfallMultiplier, setRainfallMultiplier } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [emergencyCount, setEmergencyCount] = useState(0);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileWrapRef = useRef(null);
+  const profileCloseTimer = useRef(null);
+
+  const openProfileMenu = () => {
+    if (profileCloseTimer.current) {
+      clearTimeout(profileCloseTimer.current);
+      profileCloseTimer.current = null;
+    }
+    setProfileOpen(true);
+  };
+
+  const scheduleCloseProfileMenu = () => {
+    if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
+    profileCloseTimer.current = setTimeout(() => setProfileOpen(false), 150);
+  };
+
+  useEffect(() => () => {
+    if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const onOutside = (e) => {
+      if (profileWrapRef.current && !profileWrapRef.current.contains(e.target)) setProfileOpen(false);
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [profileOpen]);
+
+  const userDashboardRoute = user ? ROLE_DASHBOARD_ROUTES[user.role] || roleMeta?.homeRoute || '/dashboard' : '/';
+  const userAccent = roleMeta?.color || '#0f766e';
   // Role-specific sidebar configuration (defaults to signed-in user's role or 'all' for demo browsing)
   const [navRoleOverride, setNavRoleOverride] = useState('');
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  // Keyboard shortcut: Ctrl+B / Cmd+B toggles sidebar; Esc closes mobile drawer
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        const tag = e.target?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        e.preventDefault();
+        if (window.innerWidth <= 900) {
+          setSidebarOpen((o) => !o);
+        } else {
+          toggleSidebar();
+        }
+      } else if (e.key === 'Escape' && sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
+
+  // Notify charts & GIS maps to reflow cleanly when sidebar finishes sliding
+  useEffect(() => {
+    const t = setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 260);
+    return () => clearTimeout(t);
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -62,8 +150,9 @@ export default function Layout({ children }) {
   }
 
   function handleLogout() {
+    setProfileOpen(false);
     logout();
-    navigate('/login');
+    navigate('/');
   }
 
   const initials = (user?.name || 'U')
@@ -74,9 +163,21 @@ export default function Layout({ children }) {
     .toUpperCase();
 
   return (
-    <div className="app-shell" style={sidebarCollapsed ? { gridTemplateColumns: '1fr' } : undefined}>
-      {!sidebarCollapsed && (
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+    <div className={`app-shell ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+      {/* Mobile drawer backdrop */}
+      {sidebarOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        id="app-sidebar"
+        className={`sidebar ${sidebarOpen ? 'open' : ''} ${sidebarCollapsed ? 'is-collapsed' : ''}`}
+        aria-hidden={sidebarCollapsed && !sidebarOpen}
+      >
         <div className="sidebar-brand">
           <Link to="/" className="brand-mark" title="Home Page">
             <MapIcon size={19} />
@@ -169,9 +270,6 @@ export default function Layout({ children }) {
                   {roleMeta?.tier ? `${roleMeta.tier} · ` : ''}{roleMeta?.short || user.role}
                 </div>
               </div>
-              <button className="btn btn-icon btn-ghost" style={{ color: '#94a3b8' }} onClick={() => openAuthDrawer('login')} title="Login / Switch Role">
-                <Users size={15} />
-              </button>
               <button className="btn btn-icon btn-ghost" style={{ color: '#94a3b8' }} onClick={handleLogout} title="Sign out">
                 <LogOut size={16} />
               </button>
@@ -179,34 +277,42 @@ export default function Layout({ children }) {
           ) : (
             <div className="grid" style={{ gap: 8 }}>
               <div className="user-role" style={{ textAlign: 'center' }}>Viewing as Guest</div>
-              <div className="flex gap-2">
-                <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => openAuthDrawer('login')}>
-                  <LogIn size={13} /> Login
-                </button>
-                <button className="btn btn-outline btn-sm" style={{ flex: 1, background: 'transparent', color: '#e2e8f0', borderColor: 'rgba(255,255,255,0.2)' }} onClick={() => openAuthDrawer('register')}>
-                  Sign Up
-                </button>
-              </div>
+              <Link
+                to="/"
+                className="btn btn-outline btn-sm"
+                style={{ justifyContent: 'center', background: 'transparent', color: '#e2e8f0', borderColor: 'rgba(255,255,255,0.2)' }}
+              >
+                <Home size={13} /> Go to Home Page
+              </Link>
             </div>
           )}
         </div>
       </aside>
-      )}
 
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="btn btn-outline btn-icon mobile-menu-btn" onClick={() => setSidebarOpen(true)}>
-              <Menu size={18} />
+            <button
+              type="button"
+              className="btn btn-outline btn-icon mobile-menu-btn"
+              onClick={() => setSidebarOpen((o) => !o)}
+              aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={sidebarOpen}
+              aria-controls="app-sidebar"
+            >
+              {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
             <button
               type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              title={sidebarCollapsed ? 'Show navigation sidebar' : 'Hide sidebar for full-width view'}
-              style={{ padding: '6px 10px' }}
+              className={`btn btn-outline btn-sm desktop-sidebar-btn ${sidebarCollapsed ? 'is-collapsed' : ''}`}
+              onClick={toggleSidebar}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="app-sidebar"
+              title={sidebarCollapsed ? 'Show navigation sidebar (Ctrl+B)' : 'Hide navigation sidebar (Ctrl+B)'}
             >
-              <Menu size={15} /> {sidebarCollapsed ? 'Show Menu' : 'Hide Sidebar'}
+              {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              <span>{sidebarCollapsed ? 'Show Sidebar' : 'Hide Sidebar'}</span>
+              <kbd className="sidebar-kbd">Ctrl+B</kbd>
             </button>
             <div>
               <div className="topbar-title">{ROUTE_TITLES[location.pathname] || 'NER SmartLogistics Platform'}</div>
@@ -228,13 +334,14 @@ export default function Layout({ children }) {
               <strong>{Math.round(rainfallMultiplier * 100)}%</strong>
             </div>
 
-            <button className="btn btn-outline btn-sm" onClick={() => openAuthDrawer('login')} title="Slide down Login panel">
-              <LogIn size={14} /> Login
-            </button>
-
-            <button className="btn btn-primary btn-sm" onClick={() => openAuthDrawer('register')} title="Slide down Create Account panel">
-              <UserPlus size={14} /> Create Account
-            </button>
+            <Link
+              to="/"
+              className="btn btn-outline btn-sm"
+              title="Back to Home Page"
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              <Home size={14} /> Home
+            </Link>
 
             <button
               className="btn btn-outline btn-icon"
@@ -264,6 +371,109 @@ export default function Layout({ children }) {
                 </span>
               )}
             </button>
+
+            {user && (
+              <>
+                <button
+                  type="button"
+                  className="tb-logout-btn"
+                  onClick={handleLogout}
+                  title="Sign out"
+                >
+                  <LogOut size={14} /> <span>Logout</span>
+                </button>
+
+                <div
+                  ref={profileWrapRef}
+                  className="tb-profile-wrap"
+                  onMouseEnter={openProfileMenu}
+                  onMouseLeave={scheduleCloseProfileMenu}
+                >
+                  <button
+                    type="button"
+                    className={`tb-profile-btn ${profileOpen ? 'is-open' : ''}`}
+                    style={{ '--tb-prof-col': userAccent }}
+                    aria-haspopup="menu"
+                    aria-expanded={profileOpen}
+                    aria-label="Open profile menu"
+                    onClick={() => setProfileOpen((o) => !o)}
+                  >
+                    <span className="tb-profile-avatar">
+                      <User size={15} />
+                    </span>
+                    <span className="tb-profile-online" aria-hidden="true" />
+                  </button>
+
+                  {profileOpen && (
+                    <div
+                      className="tb-profile-card"
+                      role="menu"
+                      onMouseEnter={openProfileMenu}
+                      onMouseLeave={scheduleCloseProfileMenu}
+                    >
+                      <div className="tb-profile-head">
+                        <span className="tb-profile-initials" style={{ background: userAccent }}>
+                          {initials}
+                        </span>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="tb-profile-name">{user.name}</div>
+                          <div className="tb-profile-email">{user.email}</div>
+                          <span
+                            className="tb-profile-role"
+                            style={{ color: userAccent, borderColor: `${userAccent}40`, background: `${userAccent}14` }}
+                          >
+                            {user.customRole || roleMeta?.label || roleMeta?.short || user.role}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="tb-profile-list">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="tb-profile-item"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            navigate(userDashboardRoute);
+                          }}
+                        >
+                          <span className="tb-profile-ico" style={{ color: userAccent, background: `${userAccent}14` }}>
+                            <LayoutDashboard size={15} />
+                          </span>
+                          <span className="tb-profile-text">
+                            <strong>Dashboard</strong>
+                            <small>{roleMeta?.short || user.role} portal</small>
+                          </span>
+                          <ArrowRight size={13} color="#94a3b8" />
+                        </button>
+
+                        <Link
+                          to="/settings"
+                          role="menuitem"
+                          className="tb-profile-item"
+                          onClick={() => setProfileOpen(false)}
+                        >
+                          <span className="tb-profile-ico" style={{ color: '#475569', background: '#f1f5f9' }}>
+                            <Settings size={15} />
+                          </span>
+                          <span className="tb-profile-text">
+                            <strong>Profile Settings</strong>
+                            <small>Account &amp; preferences</small>
+                          </span>
+                          <ArrowRight size={13} color="#94a3b8" />
+                        </Link>
+                      </div>
+
+                      <div className="tb-profile-foot">
+                        <button type="button" role="menuitem" className="tb-profile-logout" onClick={handleLogout}>
+                          <LogOut size={14} /> Logout
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           {notifOpen && (

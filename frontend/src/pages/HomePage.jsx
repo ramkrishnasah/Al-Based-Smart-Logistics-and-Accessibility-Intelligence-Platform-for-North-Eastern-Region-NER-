@@ -5,8 +5,13 @@ import {
   ArrowRight,
   Bell,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Compass,
+  FileBarChart2,
   Home,
+  LayoutDashboard,
+  LogOut,
   MapPin,
   Maximize2,
   Navigation,
@@ -17,6 +22,7 @@ import {
   RotateCw,
   Route,
   Search,
+  Settings,
   ShieldAlert,
   Siren,
   TrendingUp,
@@ -111,6 +117,46 @@ function Module3DCard({ m, index }) {
   );
 }
 
+const ROLE_DASHBOARD_ROUTES = {
+  admin: '/super-admin/dashboard',
+  gov_authority: '/central/dashboard',
+  accessibility_officer: '/accessibility/dashboard',
+  emergency_team: '/emergency/dashboard',
+  logistics_manager: '/logistics/dashboard',
+  warehouse_manager: '/warehouse/dashboard',
+  driver: '/driver/dashboard',
+  citizen: '/citizen/dashboard',
+};
+
+const HERO_SLIDES = [
+  {
+    src: '/images/ner-hero-command-hd.jpg',
+    label: 'AI Operations Desk',
+    desc: 'Live GIS & corridor intelligence across 8 states',
+  },
+  {
+    src: '/images/ner-hero-viaduct-hd.jpg',
+    label: 'Mountain Highway Corridors',
+    desc: 'Elevated viaducts & GPS-tracked hill freight',
+  },
+  {
+    src: '/images/ner-hero-hub-hd.jpg',
+    label: 'Smart Freight & Warehouses',
+    desc: 'Intermodal hubs & real-time depot staging',
+  },
+  {
+    src: '/images/ner-hero-relief-hd.jpg',
+    label: 'Emergency Relief Convoys',
+    desc: 'Monsoon-ready rescue routing & supply drops',
+  },
+  {
+    src: '/images/ner-hero-sync-3d.jpg',
+    label: 'Real-Time Supply Chain Sync',
+    desc: 'Unified 3D synchronization across shippers, hubs & fleets',
+    is3D: true,
+  },
+];
+
 const SERVICE_LINKS = [
   { to: '/dashboard', label: 'Command Center', Icon: TrendingUp },
   { to: '/map', label: 'AI Route Optimization', Icon: Route },
@@ -134,12 +180,66 @@ const SERVICE_COLORS = [
 ];
 
 export default function HomePage() {
-  const { user, openAuthDrawer } = useAuth();
+  const { user, roleMeta, logout, openAuthDrawer } = useAuth();
   const navigate = useNavigate();
 
   const [servicesOpen, setServicesOpen] = useState(false);
   const [serviceTick, setServiceTick] = useState(0);
   const servicesWrapRef = useRef(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [quickTrackOpen, setQuickTrackOpen] = useState(false);
+  const profileWrapRef = useRef(null);
+  const profileCloseTimer = useRef(null);
+
+  const openProfileMenu = () => {
+    if (profileCloseTimer.current) {
+      clearTimeout(profileCloseTimer.current);
+      profileCloseTimer.current = null;
+    }
+    setProfileOpen(true);
+  };
+
+  const scheduleCloseProfileMenu = () => {
+    if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
+    profileCloseTimer.current = setTimeout(() => {
+      setProfileOpen(false);
+    }, 150);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (profileCloseTimer.current) clearTimeout(profileCloseTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const onOutside = (e) => {
+      if (profileWrapRef.current && !profileWrapRef.current.contains(e.target)) {
+        setProfileOpen(false);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [profileOpen]);
+
+  const userDashboardRoute = user
+    ? ROLE_DASHBOARD_ROUTES[user.role] || roleMeta?.homeRoute || '/dashboard'
+    : '/dashboard';
+  const userInitials = (user?.name || 'U')
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const userAccent = roleMeta?.color || '#0f766e';
   useEffect(() => {
     if (!servicesOpen) return undefined;
     const timer = setInterval(() => {
@@ -187,6 +287,35 @@ export default function HomePage() {
   const [heroLight, setHeroLight] = useState({ x: 68, y: 40 });
   const [hdModalOpen, setHdModalOpen] = useState(false);
   const [heroPreset, setHeroPreset] = useState('orbit'); // orbit | left | center | right
+  const [heroSlide, setHeroSlide] = useState(0);
+  const [prevHeroSlide, setPrevHeroSlide] = useState(null);
+  const [slideAuto, setSlideAuto] = useState(true);
+
+  const goToHeroSlide = (nextIdx) => {
+    const normalized = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
+    setHeroSlide((cur) => {
+      if (cur === normalized) return cur;
+      setPrevHeroSlide(cur);
+      return normalized;
+    });
+  };
+
+  useEffect(() => {
+    if (!slideAuto || heroHover || heroDrag || hdModalOpen) return undefined;
+    const t = setInterval(() => {
+      setHeroSlide((cur) => {
+        setPrevHeroSlide(cur);
+        return (cur + 1) % HERO_SLIDES.length;
+      });
+    }, 5500);
+    return () => clearInterval(t);
+  }, [slideAuto, heroHover, heroDrag, hdModalOpen]);
+
+  useEffect(() => {
+    if (prevHeroSlide === null) return undefined;
+    const t = setTimeout(() => setPrevHeroSlide(null), 920);
+    return () => clearTimeout(t);
+  }, [prevHeroSlide]);
 
   function handleHeroMouseMove(e) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -481,6 +610,37 @@ export default function HomePage() {
 
             <button
               type="button"
+              className="gov-nav-icon-btn is-teal"
+              onClick={() => setQuickTrackOpen(true)}
+              title="Quick Track Parcel (Live)"
+              aria-label="Quick Track Parcel"
+            >
+              <Package size={16} />
+            </button>
+
+            <Link
+              to="/emergency/dashboard"
+              className="gov-nav-icon-btn is-crimson"
+              title="Emergency Alerts & Rescue Ops"
+              aria-label="Emergency Alerts"
+            >
+              <AlertTriangle size={16} />
+              {(overview?.kpis?.activeEmergencies ?? 0) > 0 && (
+                <span className="gov-icon-badge">{overview.kpis.activeEmergencies}</span>
+              )}
+            </Link>
+
+            <Link
+              to="/reports"
+              className="gov-nav-icon-btn is-blue"
+              title="Road Reports & Analytics"
+              aria-label="Road Reports"
+            >
+              <FileBarChart2 size={16} />
+            </Link>
+
+            <button
+              type="button"
               className="gov-bell-btn"
               onClick={() => setNotifOpen((o) => !o)}
               title="Notifications"
@@ -490,13 +650,114 @@ export default function HomePage() {
               {unreadCount > 0 && <span className="gov-bell-badge">{unreadCount}</span>}
             </button>
 
-            <button
-              type="button"
-              className="gov-login-btn"
-              onClick={() => openAuthDrawer('login')}
-            >
-              <User size={15} /> Login
-            </button>
+            {!user ? (
+              <button
+                type="button"
+                className="gov-login-btn"
+                onClick={() => openAuthDrawer('login')}
+              >
+                <User size={15} /> Login
+              </button>
+            ) : (
+              <div
+                ref={profileWrapRef}
+                className="gov-profile-wrap"
+                onMouseEnter={openProfileMenu}
+                onMouseLeave={scheduleCloseProfileMenu}
+              >
+                <button
+                  type="button"
+                  className={`gov-profile-btn ${profileOpen ? 'is-open' : ''}`}
+                  style={{ '--prof-col': userAccent }}
+                  aria-haspopup="menu"
+                  aria-expanded={profileOpen}
+                  aria-label="Open profile menu"
+                  onClick={() => setProfileOpen((o) => !o)}
+                >
+                  <span className="gov-profile-avatar">
+                    <User size={16} />
+                  </span>
+                  <span className="gov-profile-online" aria-hidden="true" />
+                </button>
+
+                {profileOpen && (
+                  <div
+                    className="gov-profile-card"
+                    role="menu"
+                    onMouseEnter={openProfileMenu}
+                    onMouseLeave={scheduleCloseProfileMenu}
+                  >
+                    <div className="gov-profile-card-head">
+                      <span className="gov-profile-card-avatar" style={{ background: userAccent }}>
+                        {userInitials}
+                      </span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="gov-profile-name">{user.name}</div>
+                        <div className="gov-profile-email">{user.email}</div>
+                        <span
+                          className="gov-profile-role-pill"
+                          style={{ color: userAccent, borderColor: `${userAccent}40`, background: `${userAccent}12` }}
+                        >
+                          {user.customRole || roleMeta?.label || roleMeta?.short || user.role}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="gov-profile-menu-list">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="gov-profile-item"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          navigate(userDashboardRoute);
+                        }}
+                      >
+                        <span className="gov-profile-item-ico" style={{ color: userAccent, background: `${userAccent}14` }}>
+                          <LayoutDashboard size={15} />
+                        </span>
+                        <span className="gov-profile-item-text">
+                          <strong>Dashboard</strong>
+                          <small>{roleMeta?.short || user.role} portal</small>
+                        </span>
+                        <ArrowRight size={13} className="gov-profile-arrow" />
+                      </button>
+
+                      <Link
+                        to="/settings"
+                        role="menuitem"
+                        className="gov-profile-item"
+                        onClick={() => setProfileOpen(false)}
+                      >
+                        <span className="gov-profile-item-ico" style={{ color: '#475569', background: '#f1f5f9' }}>
+                          <Settings size={15} />
+                        </span>
+                        <span className="gov-profile-item-text">
+                          <strong>Profile Settings</strong>
+                          <small>Account &amp; preferences</small>
+                        </span>
+                        <ArrowRight size={13} className="gov-profile-arrow" />
+                      </Link>
+                    </div>
+
+                    <div className="gov-profile-card-foot">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="gov-profile-logout"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          logout();
+                          navigate('/');
+                        }}
+                      >
+                        <LogOut size={15} /> Logout
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {notifOpen && (
               <div className="popover" style={{ top: 52, right: 0 }}>
@@ -539,10 +800,14 @@ export default function HomePage() {
         onMouseUp={handleHeroPointerUp}
         onDoubleClick={() => applyHeroPreset('center')}
       >
-        {/* Ambient Deep Navy Outer Backdrop (seamless edge-to-edge) */}
-        <div className="gov-hero-ambient" aria-hidden="true" />
+        {/* Ambient Deep Navy Outer Backdrop (tracks active slide) */}
+        <div
+          className="gov-hero-ambient"
+          style={{ backgroundImage: `url('${HERO_SLIDES[heroSlide].src}')` }}
+          aria-hidden="true"
+        />
 
-        {/* Interactive 3D Rotational HD Stage */}
+        {/* Interactive 3D Rotational HD Stage with Left → Right Slideshow */}
         <div
           className={`gov-hero-3d-stage ${autoRotate && !heroHover && !heroDrag ? 'is-autorotate' : ''}`}
           style={
@@ -554,7 +819,28 @@ export default function HomePage() {
           }
           aria-hidden="true"
         >
-          <div className="gov-hero-bg" />
+          <div className="gov-hero-slides">
+            {HERO_SLIDES.map((slide, idx) => {
+              const isActive = idx === heroSlide;
+              const isExiting = idx === prevHeroSlide && !isActive;
+              const cls = [
+                'gov-hero-slide',
+                slide.is3D ? 'is-3d-slide' : '',
+                isActive ? (prevHeroSlide !== null ? 'is-entering' : 'is-active') : isExiting ? 'is-exiting' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <div
+                  key={slide.src}
+                  className={cls}
+                  style={{ backgroundImage: `url('${slide.src}')` }}
+                >
+                  {slide.is3D && <span className="gov-hero-3d-glare" aria-hidden="true" />}
+                </div>
+              );
+            })}
+          </div>
           {/* Moving Cyan Orbital Radar Rings floating inside the 3D scene */}
           <div className="gov-hero-orbit-ring ring-outer" />
           <div className="gov-hero-orbit-ring ring-inner" />
@@ -626,57 +912,6 @@ export default function HomePage() {
           </div>
 
           <div className="gov-hero-right-spacer">
-            <div className="gov-hero-rot-dock" role="toolbar" aria-label="3D Hero Rotation Controls">
-              <span className="gov-hero-rot-readout mono" title="Move mouse or drag hero to rotate in 3D">
-                <RotateCw size={12} className={autoRotate && !heroHover ? 'gov-spin-slow' : ''} />
-                3D {Math.round(heroRot.ry)}°
-              </span>
-              <button
-                type="button"
-                className={`gov-rot-chip ${heroPreset === 'left' ? 'active' : ''}`}
-                onClick={() => applyHeroPreset('left')}
-                title="Rotate Left"
-              >
-                L
-              </button>
-              <button
-                type="button"
-                className={`gov-rot-chip ${heroPreset === 'center' ? 'active' : ''}`}
-                onClick={() => applyHeroPreset('center')}
-                title="Reset Center"
-              >
-                <RotateCcw size={11} />
-              </button>
-              <button
-                type="button"
-                className={`gov-rot-chip ${heroPreset === 'right' ? 'active' : ''}`}
-                onClick={() => applyHeroPreset('right')}
-                title="Rotate Right"
-              >
-                R
-              </button>
-              <button
-                type="button"
-                className={`gov-rot-chip ${autoRotate ? 'active' : ''}`}
-                onClick={() => {
-                  const next = !autoRotate;
-                  setAutoRotate(next);
-                  if (next) setHeroPreset('orbit');
-                }}
-                title={autoRotate ? 'Pause Auto-Rotate' : 'Start Auto-Rotate'}
-              >
-                {autoRotate ? <Pause size={11} /> : <Play size={11} />}
-              </button>
-              <button
-                type="button"
-                className="gov-rot-chip"
-                onClick={() => setHdModalOpen(true)}
-                title="View Full HD Image"
-              >
-                <Maximize2 size={11} /> HD
-              </button>
-            </div>
-
             <button
               type="button"
               className="gov-hero-open-map-pill"
@@ -688,6 +923,95 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Live Quick-Track Modal triggered from Navbar Package Icon */}
+      {quickTrackOpen && (
+        <div className="modal-backdrop" style={{ zIndex: 140 }} onClick={() => setQuickTrackOpen(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="card-header" style={{ background: '#0f766e', color: '#fff', borderBottom: 'none' }}>
+              <div className="card-title" style={{ color: '#fff' }}>
+                <Package size={17} /> Quick Track Parcel
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: '#ffffff' }}
+                onClick={() => setQuickTrackOpen(false)}
+                aria-label="Close quick track"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="card-pad grid" style={{ gap: 12 }}>
+              <div className="flex gap-2">
+                <input
+                  className="input mono"
+                  value={trackCode}
+                  onChange={(e) => setTrackCode(e.target.value)}
+                  placeholder="Enter ID (e.g. SHP-101)"
+                  onKeyDown={(e) => e.key === 'Enter' && runTrackSearch(trackCode)}
+                />
+                <button type="button" className="btn btn-primary" onClick={() => runTrackSearch(trackCode)}>
+                  <Search size={14} /> Track
+                </button>
+              </div>
+              <div className="flex gap-1 flex-wrap">
+                {['SHP-101', 'SHP-102', 'NER-MED-103', 'SHP-106'].map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    style={{ fontSize: 11, padding: '3px 8px' }}
+                    onClick={() => {
+                      setTrackCode(id);
+                      runTrackSearch(id);
+                    }}
+                  >
+                    {id}
+                  </button>
+                ))}
+              </div>
+              {trackErr && <div className="alert-banner">{trackErr}</div>}
+              {tracked && (
+                <div style={{ padding: 13, borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div className="flex justify-between items-center gap-2">
+                    <div>
+                      <div className="mono text-xs muted">{tracked.id} · {tracked.trackingCode}</div>
+                      <strong style={{ fontSize: 14 }}>{tracked.title}</strong>
+                    </div>
+                    <span className={`badge ${tracked.status === 'delivered' ? 'badge-green' : tracked.status === 'delayed' ? 'badge-amber' : 'badge-blue'}`}>
+                      {(tracked.status || 'pending').replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="text-sm" style={{ marginTop: 8 }}>
+                    Route: <strong>{(tracked.routePathNames || []).join(' → ')}</strong>
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 3 }}>
+                    Driver: {tracked.driverName || 'Assigned soon'}
+                  </div>
+                  <div className="progress-track" style={{ marginTop: 10 }}>
+                    <div className="progress-fill" style={{ width: `${tracked.progressPct || 0}%`, background: '#0f766e' }} />
+                  </div>
+                  <div className="text-xs muted" style={{ marginTop: 4 }}>{tracked.progressPct || 0}% completed</div>
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setQuickTrackOpen(false)}>Close</button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setQuickTrackOpen(false);
+                    navigate('/citizen/dashboard');
+                  }}
+                >
+                  Open Full Portal <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full HD Uncropped Lightbox Modal */}
       {hdModalOpen && (
@@ -711,9 +1035,15 @@ export default function HomePage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'rgba(6, 18, 38, 0.96)', borderBottom: '1px solid rgba(56,189,248,0.28)', color: '#e0f2fe' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                <span className="gov-hero-live-dot" /> NER AI Logistics Command Center — Full HD (1252×800)
+                <span className="gov-hero-live-dot" /> {HERO_SLIDES[heroSlide].label} &mdash; Full HD ({heroSlide + 1}/{HERO_SLIDES.length})
               </span>
               <div className="flex items-center gap-2">
+                <button type="button" className="gov-slide-arrow" onClick={() => goToHeroSlide(heroSlide - 1)} aria-label="Previous image">
+                  <ChevronLeft size={14} />
+                </button>
+                <button type="button" className="gov-slide-arrow" onClick={() => goToHeroSlide(heroSlide + 1)} aria-label="Next image">
+                  <ChevronRight size={14} />
+                </button>
                 <button type="button" className="btn btn-sm" style={{ background: '#0ea5e9', color: '#031122', fontWeight: 800, border: 'none' }} onClick={() => { setHdModalOpen(false); navigate('/interactive'); }}>
                   Launch Live Map <ArrowRight size={13} />
                 </button>
@@ -723,8 +1053,8 @@ export default function HomePage() {
               </div>
             </div>
             <img
-              src="/images/ner-hero-command-hd.jpg"
-              alt="NER AI Logistics Command Center Full HD"
+              src={HERO_SLIDES[heroSlide].src}
+              alt={HERO_SLIDES[heroSlide].label}
               style={{ width: '100%', height: 'auto', display: 'block' }}
             />
           </div>

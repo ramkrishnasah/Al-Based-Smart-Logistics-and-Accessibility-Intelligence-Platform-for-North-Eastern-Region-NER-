@@ -25,14 +25,22 @@ async function request(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || `Request failed (${res.status})`);
+    const err = new Error(data.message || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.code = data.code || '';
+    err.data = data;
+    throw err;
   }
   return data;
 }
 
 export const api = {
   getDemoAccounts: () => request('/auth/demo-accounts'),
-  login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
+  login: (email, password, selectedRole) =>
+    request('/auth/login', {
+      method: 'POST',
+      body: { email, password, ...(selectedRole ? { selectedRole } : {}) },
+    }),
   register: (payload) => request('/auth/register', { method: 'POST', body: payload }),
   me: () => request('/auth/me'),
 
@@ -94,4 +102,12 @@ export const api = {
   getGovState: (state = 'Assam') => request(`/gov/state?state=${encodeURIComponent(state)}`),
   publishAdvisory: (payload) => request('/gov/advisories', { method: 'POST', body: payload }),
   getGovDistrict: (nodeId = 'HAF') => request(`/gov/district?nodeId=${encodeURIComponent(nodeId)}`),
+
+  getCitizenSummary: () => request('/citizen/summary'),
+  createDeliveryRequest: (payload) => request('/citizen/delivery-request', { method: 'POST', body: payload }),
+  payShipment: (id, method = 'upi') => request(`/citizen/payments/${encodeURIComponent(id)}/pay`, { method: 'POST', body: { method } }),
+  createComplaint: (payload) => request('/citizen/complaints', { method: 'POST', body: payload }),
+  submitFeedback: (payload) => request('/citizen/feedback', { method: 'POST', body: payload }),
+  reportCitizenEmergency: (payload) => request('/citizen/emergency', { method: 'POST', body: payload }),
+  updateCitizenProfile: (payload) => request('/citizen/profile', { method: 'PATCH', body: payload }),
 };

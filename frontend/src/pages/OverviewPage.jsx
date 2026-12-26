@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Check,
   CloudRain,
   Compass,
   Download,
@@ -38,9 +39,9 @@ const STATES = [
 const CORRIDOR_SCENARIOS = [
   {
     id: 'haflong',
-    tag: 'Assam · Landslide',
+    tag: 'Assam · Landslide Watch',
     title: 'NH-27 Haflong Washout Detour',
-    desc: 'Heavy rainfall affects direct Silchar freight. Check detour via NH-6 Shillong for priority medical trucks.',
+    desc: 'Heavy rainfall affects direct Silchar freight. Preview the safer detour via NH-6 Shillong for priority medical loads.',
     accent: '#0f766e',
     soft: '#f0fdfa',
     from: 'GHY',
@@ -53,9 +54,9 @@ const CORRIDOR_SCENARIOS = [
   },
   {
     id: 'mangan',
-    tag: 'Sikkim · Flood Risk',
+    tag: 'Sikkim · Flood Isolation',
     title: 'Mangan SH-310 Isolation Alert',
-    desc: 'Teesta valley slope risk restricts access to Mangan. Review Siliguri to Gangtok relief staging options.',
+    desc: 'Teesta valley slope risk restricts access to Mangan. Check Siliguri to Gangtok relief staging and backup routes.',
     accent: '#be123c',
     soft: '#fff1f2',
     from: 'SLG',
@@ -70,7 +71,7 @@ const CORRIDOR_SCENARIOS = [
     id: 'tawang',
     tag: 'Arunachal · Mountain Pass',
     title: 'Tawang NH-13 Boulder Watch',
-    desc: 'Steep Sela Pass terrain requires daylight convoy planning from Tezpur with added weather buffer.',
+    desc: 'Steep Sela Pass terrain requires daylight convoy planning from Tezpur with added weather and ETA buffer.',
     accent: '#b45309',
     soft: '#fffbeb',
     from: 'TEZ',
@@ -223,9 +224,9 @@ export default function OverviewPage() {
 
   function exportSummaryCsv() {
     if (!data?.stateSummary) return;
-    const header = ['State', 'Active Shipments', 'Blocked Roads', 'Avg Accessibility (%)', 'Avg Risk Index'];
+    const header = ['State', 'Locations', 'Active Shipments', 'Blocked Roads', 'Avg Accessibility (%)', 'Avg Risk Index'];
     const rows = data.stateSummary.map((s) =>
-      [s.state, s.shipments, s.blockedRoads, s.avgAccessibility, s.avgRisk].join(',')
+      [s.state, s.locations, s.shipments, s.blockedRoads, s.avgAccessibility, s.avgRisk].join(',')
     );
     const csv = [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -249,6 +250,14 @@ export default function OverviewPage() {
   }
 
   const currentScenarioObj = CORRIDOR_SCENARIOS.find((s) => s.id === activeScenario) || CORRIDOR_SCENARIOS[0];
+
+  const stateRiskMap = useMemo(() => {
+    const map = {};
+    (data?.stateSummary || []).forEach((s) => {
+      map[s.state] = s.avgRisk;
+    });
+    return map;
+  }, [data]);
 
   const filteredEmergencies = useMemo(() => {
     const list = data?.activeEmergencies || [];
@@ -292,51 +301,80 @@ export default function OverviewPage() {
   const displayShipments = activeStateSummary ? activeStateSummary.shipments : kpis.activeShipments;
   const displayBlocked = activeStateSummary ? activeStateSummary.blockedRoads : kpis.blockedRoads;
   const displayAccess = activeStateSummary ? activeStateSummary.avgAccessibility : kpis.avgAccessScore;
+  const openCorridors = Math.max(0, (kpis.totalRoads || 0) - (kpis.blockedRoads || 0));
+  const roadHealthPct = kpis.totalRoads ? Math.round((openCorridors / kpis.totalRoads) * 100) : 100;
+  const accessStatusLabel = displayAccess >= 70 ? 'Healthy' : displayAccess >= 50 ? 'Moderate' : 'Low';
   const leadAlert = filteredEmergencies[0];
+  const todayLabel = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
     <div className="ops-page">
-      {/* Clean Page Header */}
-      <div className="ops-header">
-        <div>
-          <h2 className="ops-title">Regional Operations Overview</h2>
-          <div className="ops-subtitle">
-            <span>8 North Eastern states</span>
-            <span className="ops-sep">·</span>
-            <span>{kpis.totalRoads} road corridors</span>
-            <span className="ops-sep">·</span>
-            <span>Rainfall {Math.round(rainfallMultiplier * 100)}%</span>
-            {lastUpdated && (
-              <>
-                <span className="ops-sep">·</span>
-                <span className="mono">Updated {lastUpdated}</span>
-              </>
-            )}
+      {/* Executive Header Card with Integrated Briefing Strip */}
+      <section className="ops-hero-card">
+        <div className="ops-hero-top">
+          <div>
+            <div className="ops-eyebrow">
+              <span className="ops-eyebrow-dot" />
+              North East Regional Control Desk &middot; {todayLabel}
+            </div>
+            <h2 className="ops-title">Regional Operations Overview</h2>
+            <div className="ops-subtitle">
+              <span>8 North Eastern states</span>
+              <span className="ops-sep">·</span>
+              <span>{kpis.totalRoads} road corridors</span>
+              <span className="ops-sep">·</span>
+              <span>Rainfall {Math.round(rainfallMultiplier * 100)}%</span>
+              {lastUpdated && (
+                <>
+                  <span className="ops-sep">·</span>
+                  <span className="mono">Synced {lastUpdated}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="ops-controls">
+            <button
+              type="button"
+              className={`ops-sync-btn ${liveSync ? 'is-on' : ''}`}
+              onClick={() => setLiveSync((v) => !v)}
+            >
+              <span className="ops-live-dot" />
+              {liveSync ? 'Auto-sync On' : 'Auto-sync Paused'}
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleSimulateGps} disabled={simBusy}>
+              <Activity size={14} /> {simBusy ? 'Updating…' : 'Update GPS'}
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll} title="Refresh live data">
+              <RefreshCw size={14} /> Refresh
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={exportSummaryCsv}>
+              <Download size={14} /> Export CSV
+            </button>
           </div>
         </div>
 
-        <div className="ops-controls">
-          <button
-            type="button"
-            className={`ops-sync-btn ${liveSync ? 'is-on' : ''}`}
-            onClick={() => setLiveSync((v) => !v)}
-          >
-            <span className="ops-live-dot" />
-            {liveSync ? 'Auto-sync On' : 'Auto-sync Paused'}
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleSimulateGps} disabled={simBusy}>
-            <Activity size={14} /> {simBusy ? 'Updating…' : 'Update GPS'}
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll} title="Refresh live data">
-            <RefreshCw size={14} /> Refresh
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={exportSummaryCsv}>
-            <Download size={14} /> Export CSV
-          </button>
+        <div className="ops-brief-strip">
+          <div className="ops-brief-cell">
+            <span>Open Corridors</span>
+            <strong>{openCorridors} / {kpis.totalRoads} ({roadHealthPct}%)</strong>
+          </div>
+          <div className="ops-brief-cell">
+            <span>Live Fleet</span>
+            <strong>{kpis.activeVehicles} / {kpis.totalVehicles} vehicles</strong>
+          </div>
+          <div className="ops-brief-cell">
+            <span>High-Risk Stretches</span>
+            <strong style={{ color: kpis.highRiskRoads > 0 ? '#be123c' : '#059669' }}>{kpis.highRiskRoads} segments</strong>
+          </div>
+          <div className="ops-brief-cell">
+            <span>Low-Stock Alerts</span>
+            <strong style={{ color: kpis.lowStockCount > 0 ? '#b45309' : '#059669' }}>{kpis.lowStockCount} depot SKUs</strong>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Subtle Active Alert Strip */}
+      {/* Active Alert Strip */}
       {leadAlert && (
         <div className="ops-alert-strip">
           <div className="ops-alert-strip-left">
@@ -365,7 +403,7 @@ export default function OverviewPage() {
         </div>
       )}
 
-      {/* 4 Clean Operational KPI Cards */}
+      {/* 4 High-Craft Executive KPI Cards */}
       <div className="ops-kpi-grid">
         <Link to="/shipments" className="ops-kpi" style={{ '--kpi-accent': '#1d4ed8', '--kpi-soft': '#eff6ff' }}>
           <div className="ops-kpi-top">
@@ -375,10 +413,13 @@ export default function OverviewPage() {
             </div>
             <span className="ops-kpi-icon"><Truck size={18} /></span>
           </div>
-          <div className="ops-kpi-value">{displayShipments}</div>
-          <div className="ops-kpi-bar"><span style={{ width: `${Math.min(100, Math.max(18, displayShipments * 8))}%` }} /></div>
+          <div className="ops-kpi-val-row">
+            <div className="ops-kpi-value">{displayShipments}</div>
+            <span className="ops-kpi-chip">{kpis.activeVehicles} live</span>
+          </div>
+          <div className="ops-kpi-bar"><span style={{ width: `${Math.min(100, Math.max(18, displayShipments * 10))}%` }} /></div>
           <div className="ops-kpi-foot">
-            <span>{kpis.delayedShipments} delayed · {kpis.activeVehicles} live vehicles</span>
+            <span>{kpis.delayedShipments} delayed deliveries</span>
             <strong>Manage →</strong>
           </div>
         </Link>
@@ -386,14 +427,17 @@ export default function OverviewPage() {
         <Link to="/risk-ai" className="ops-kpi" style={{ '--kpi-accent': '#be123c', '--kpi-soft': '#fff1f2' }}>
           <div className="ops-kpi-top">
             <div>
-              <span className="ops-kpi-label">{selectedState === 'All' ? 'Blocked / High-Risk Roads' : `${selectedState} Blocked`}</span>
+              <span className="ops-kpi-label">{selectedState === 'All' ? 'Blocked / High-Risk' : `${selectedState} Blocked`}</span>
               <span className="ops-kpi-role">Road Safety &amp; Risk</span>
             </div>
             <span className="ops-kpi-icon"><ShieldAlert size={18} /></span>
           </div>
-          <div className="ops-kpi-value">
-            {displayBlocked}
-            {selectedState === 'All' && <span> / {kpis.highRiskRoads}</span>}
+          <div className="ops-kpi-val-row">
+            <div className="ops-kpi-value">
+              {displayBlocked}
+              {selectedState === 'All' && <span> / {kpis.highRiskRoads}</span>}
+            </div>
+            <span className="ops-kpi-chip">{roadHealthPct}% open</span>
           </div>
           <div className="ops-kpi-bar"><span style={{ width: `${Math.min(100, Math.round((kpis.highRiskRoads / Math.max(1, kpis.totalRoads)) * 180))}%` }} /></div>
           <div className="ops-kpi-foot">
@@ -405,12 +449,15 @@ export default function OverviewPage() {
         <Link to="/accessibility" className="ops-kpi" style={{ '--kpi-accent': '#0f766e', '--kpi-soft': '#f0fdfa' }}>
           <div className="ops-kpi-top">
             <div>
-              <span className="ops-kpi-label">{selectedState === 'All' ? 'Avg Accessibility Score' : `${selectedState} Access`}</span>
+              <span className="ops-kpi-label">{selectedState === 'All' ? 'Avg Accessibility' : `${selectedState} Access`}</span>
               <span className="ops-kpi-role">Connectivity Index</span>
             </div>
             <span className="ops-kpi-icon"><Compass size={18} /></span>
           </div>
-          <div className="ops-kpi-value">{displayAccess}<span>%</span></div>
+          <div className="ops-kpi-val-row">
+            <div className="ops-kpi-value">{displayAccess}<span>%</span></div>
+            <span className="ops-kpi-chip">{accessStatusLabel}</span>
+          </div>
           <div className="ops-kpi-bar"><span style={{ width: `${displayAccess}%` }} /></div>
           <div className="ops-kpi-foot">
             <span>{kpis.remoteIsolatedCount} underserved hubs</span>
@@ -426,29 +473,38 @@ export default function OverviewPage() {
             </div>
             <span className="ops-kpi-icon"><AlertTriangle size={18} /></span>
           </div>
-          <div className="ops-kpi-value">{filteredEmergencies.length}</div>
+          <div className="ops-kpi-val-row">
+            <div className="ops-kpi-value">{filteredEmergencies.length}</div>
+            <span className="ops-kpi-chip">{kpis.anomalyCount} flags</span>
+          </div>
           <div className="ops-kpi-bar"><span style={{ width: `${Math.min(100, Math.max(20, filteredEmergencies.length * 24))}%` }} /></div>
           <div className="ops-kpi-foot">
-            <span>{kpis.lowStockCount} low SKUs · {kpis.anomalyCount} flags</span>
+            <span>{kpis.lowStockCount} low-stock warehouse SKUs</span>
             <strong>Response →</strong>
           </div>
         </Link>
       </div>
 
-      {/* State Filter + Rainfall Simulator */}
+      {/* State Filter Bar with Live Risk Indicator Dots */}
       <div className="ops-filter-bar">
         <div className="ops-state-pills">
           <span className="text-xs muted" style={{ fontWeight: 600, marginRight: 4 }}>Region:</span>
-          {STATES.map((st) => (
-            <button
-              key={st}
-              type="button"
-              className={`ops-pill ${selectedState === st ? 'is-active' : ''}`}
-              onClick={() => setSelectedState(st)}
-            >
-              {st === 'All' ? 'All 8 States' : st}
-            </button>
-          ))}
+          {STATES.map((st) => {
+            const riskVal = stateRiskMap[st] ?? 0;
+            const dotColor = st === 'All' ? null : riskVal >= 70 ? '#be123c' : riskVal >= 58 ? '#d97706' : '#059669';
+            return (
+              <button
+                key={st}
+                type="button"
+                className={`ops-pill ${selectedState === st ? 'is-active' : ''}`}
+                onClick={() => setSelectedState(st)}
+                title={st === 'All' ? 'Show all 8 states' : `${st} — Risk Index ${riskVal}`}
+              >
+                {dotColor && <span className="ops-state-dot" style={{ background: selectedState === st ? '#5eead4' : dotColor }} />}
+                {st === 'All' ? 'All 8 States' : st}
+              </button>
+            );
+          })}
         </div>
 
         <div className="ops-rain-control">
@@ -471,11 +527,11 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* Regional Corridor Watch (calm practical cards) */}
+      {/* Regional Corridor Watch */}
       <section>
         <div className="ops-section-head">
           <h3 className="ops-section-title">Regional Corridor Watch</h3>
-          <span className="ops-section-sub">Select a priority corridor to load its detour and risk preview on the map</span>
+          <span className="ops-section-sub">Select a priority corridor to load its detour and live risk preview</span>
         </div>
         <div className="ops-watch-grid">
           {CORRIDOR_SCENARIOS.map((sc) => {
@@ -491,14 +547,15 @@ export default function OverviewPage() {
                 <div className="ops-watch-top">
                   <span className="ops-watch-tag">{sc.tag}</span>
                   <span className={`ops-watch-badge ${isActive ? 'is-active' : ''}`}>
-                    {isActive ? 'Selected' : `Rain ${Math.round(sc.rain * 100)}%`}
+                    {isActive ? <><Check size={11} /> Selected</> : `Rain ${Math.round(sc.rain * 100)}%`}
                   </span>
                 </div>
                 <div className="ops-watch-title">{sc.title}</div>
                 <div className="ops-watch-desc">{sc.desc}</div>
+                <span className="ops-watch-route">{sc.from} → {sc.to} · {sc.beforeStatus}</span>
                 <div className="ops-watch-foot">
                   <span>{sc.beforeLabel} · Risk {sc.beforeRisk}</span>
-                  <strong>{isActive ? 'On map' : 'Load detour →'}</strong>
+                  <strong>{isActive ? 'Active on map' : 'Load detour →'}</strong>
                 </div>
               </button>
             );
@@ -506,7 +563,7 @@ export default function OverviewPage() {
         </div>
       </section>
 
-      {/* Main Map + Right Side Operational Console */}
+      {/* Main Map + Right Side Operations Console */}
       <div className="grid grid-main-side">
         <div className="card" style={{ overflow: 'hidden' }}>
           <div className="card-header">
@@ -514,13 +571,20 @@ export default function OverviewPage() {
               <div className="card-title"><Navigation size={16} color="#0f766e" /> Regional Road &amp; Fleet Map</div>
               <div className="card-sub">
                 {quickRoute?.primary
-                  ? `Showing route: ${quickRoute.primary.pathNames.join(' → ')} (${quickRoute.primary.totalDistanceKm} km)`
+                  ? `Active route: ${quickRoute.primary.pathNames.join(' → ')} (${quickRoute.primary.totalDistanceKm} km)`
                   : 'Select a corridor above or pick origin and destination on the right'}
               </div>
             </div>
-            <Link to="/map" className="btn btn-outline btn-sm">
-              Full Route Studio <ArrowRight size={13} />
-            </Link>
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="ops-map-legend">
+                <span><i style={{ background: '#059669' }} /> Clear</span>
+                <span><i style={{ background: '#d97706' }} /> Risk</span>
+                <span><i style={{ background: '#be123c' }} /> Blocked</span>
+              </div>
+              <Link to="/map" className="btn btn-outline btn-sm">
+                Full Route Studio <ArrowRight size={13} />
+              </Link>
+            </div>
           </div>
           <NerMap
             network={network}
@@ -536,25 +600,13 @@ export default function OverviewPage() {
         <div className="card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div className="card-header" style={{ paddingBottom: 12 }}>
             <div className="ops-tabs" role="tablist">
-              <button
-                type="button"
-                className={panelTab === 'route' ? 'is-active' : ''}
-                onClick={() => setPanelTab('route')}
-              >
+              <button type="button" className={panelTab === 'route' ? 'is-active' : ''} onClick={() => setPanelTab('route')}>
                 Route Check
               </button>
-              <button
-                type="button"
-                className={panelTab === 'alerts' ? 'is-active' : ''}
-                onClick={() => setPanelTab('alerts')}
-              >
+              <button type="button" className={panelTab === 'alerts' ? 'is-active' : ''} onClick={() => setPanelTab('alerts')}>
                 Alerts ({filteredEmergencies.length})
               </button>
-              <button
-                type="button"
-                className={panelTab === 'watchlist' ? 'is-active' : ''}
-                onClick={() => setPanelTab('watchlist')}
-              >
+              <button type="button" className={panelTab === 'watchlist' ? 'is-active' : ''} onClick={() => setPanelTab('watchlist')}>
                 Watchlist
               </button>
             </div>
@@ -631,7 +683,7 @@ export default function OverviewPage() {
                         <span className="badge badge-red">{em.status}</span>
                       </div>
                       <div className="text-xs muted" style={{ marginTop: 4 }}>
-                        {em.state} · ~{em.affectedPopulation.toLocaleString()} affected · {em.prioritySupplies.join(', ')}
+                        {em.state} · ~{(em.affectedPopulation || 0).toLocaleString()} affected · {(em.prioritySupplies || []).join(', ')}
                       </div>
                       {em.status !== 'responding' && (
                         <button
@@ -676,6 +728,53 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      {/* NEW: 8-State Corridor Readiness Grid (100% live from MongoDB Atlas) */}
+      <div className="card" style={{ overflow: 'hidden' }}>
+        <div className="card-header">
+          <div>
+            <div className="card-title"><Compass size={16} color="#0f766e" /> 8-State Corridor Readiness</div>
+            <div className="card-sub">Live accessibility, risk index &amp; blocked stretches — click any state to filter this desk</div>
+          </div>
+          {selectedState !== 'All' && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedState('All')}>
+              Show All 8 States
+            </button>
+          )}
+        </div>
+        <div className="ops-readiness-grid">
+          {data.stateSummary.map((s) => {
+            const isSel = selectedState === s.state;
+            const riskCls = s.avgRisk >= 70 ? 'is-high' : s.avgRisk >= 58 ? 'is-mid' : 'is-low';
+            const barCol = s.avgAccessibility >= 70 ? '#0f766e' : s.avgAccessibility >= 55 ? '#1d4ed8' : '#be123c';
+            return (
+              <button
+                key={s.state}
+                type="button"
+                className={`ops-state-tile ${isSel ? 'is-selected' : ''}`}
+                onClick={() => setSelectedState((cur) => (cur === s.state ? 'All' : s.state))}
+              >
+                <div className="ops-state-tile-head">
+                  <strong>{s.state}</strong>
+                  <span className={`ops-risk-tag ${riskCls}`}>Risk {s.avgRisk}</span>
+                </div>
+                <div className="ops-state-bar-row">
+                  <div className="ops-state-bar-track">
+                    <span style={{ width: `${s.avgAccessibility}%`, background: barCol }} />
+                  </div>
+                  <span className="mono">{s.avgAccessibility}%</span>
+                </div>
+                <div className="ops-state-meta">
+                  <span>{s.locations} hubs · {s.shipments} ship</span>
+                  <span style={{ color: s.blockedRoads > 0 ? '#be123c' : '#059669', fontWeight: 600 }}>
+                    {s.blockedRoads > 0 ? `${s.blockedRoads} blocked` : 'All clear'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* State Comparison Charts */}
       <div className="grid grid-2">
         <div className="card">
@@ -715,7 +814,7 @@ export default function OverviewPage() {
               }))}
               activeLabel={selectedState === 'All' ? null : selectedState.replace(' Pradesh', '')}
               onBarClick={(d) => setSelectedState((cur) => (cur === d.fullState ? 'All' : d.fullState))}
-              color={(d) => (d.value >= 65 ? '#be123c' : d.value >= 45 ? '#b45309' : '#0f766e')}
+              color={(d) => (d.value >= 65 ? '#be123c' : d.value >= 55 ? '#b45309' : '#0f766e')}
             />
           </div>
         </div>
@@ -723,7 +822,6 @@ export default function OverviewPage() {
 
       {/* Priority Remote Hubs & Live Activity Feed */}
       <div className="grid grid-2">
-        {/* Remote & Underserved Hubs */}
         <div className="card" style={{ overflow: 'hidden' }}>
           <div className="card-header">
             <div>
@@ -802,22 +900,44 @@ export default function OverviewPage() {
           </div>
         </div>
 
-        {/* Recent Operations Log */}
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <div className="card-header">
-            <div>
-              <div className="card-title"><Activity size={16} color="#1d4ed8" /> Recent Operations Log</div>
-              <div className="card-sub">Live dispatches, road alerts &amp; system records from MongoDB</div>
+        <div className="card ops-log-card">
+          <div className="ops-log-head">
+            <div className="flex items-center gap-3">
+              <span className="ops-log-ico">
+                <Activity size={17} color="#7dd3fc" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <strong style={{ fontSize: 15, color: '#ffffff' }}>Recent Operations Log</strong>
+                  <span className="ops-log-live">
+                    <span className="ops-log-live-dot" /> Live
+                  </span>
+                </div>
+                <div style={{ fontSize: 11.5, color: '#cbd5e1', marginTop: 1 }}>
+                  Dispatches, road alerts &amp; system records from MongoDB
+                </div>
+              </div>
             </div>
-            <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll}>
-              <RefreshCw size={12} /> Refresh
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="ops-log-count mono">{filteredAudit.length} events</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#ffffff', color: '#0f172a', border: 'none', fontWeight: 600 }}
+                onClick={() => {
+                  fetchAll();
+                  showToast('Operations log synced.');
+                }}
+              >
+                <RefreshCw size={12} /> Refresh
+              </button>
+            </div>
           </div>
 
           <div className="ops-toolbar-sub">
             <div className="flex gap-1 flex-wrap">
               {[
-                ['all', 'All'],
+                ['all', `All (${(data?.recentAudit || []).length})`],
                 ['ops', 'Routes / GPS'],
                 ['alert', 'Alerts'],
                 ['admin', 'Admin'],
@@ -840,12 +960,22 @@ export default function OverviewPage() {
                 value={auditSearch}
                 onChange={(e) => setAuditSearch(e.target.value)}
               />
+              {auditSearch && (
+                <button
+                  type="button"
+                  onClick={() => setAuditSearch('')}
+                  aria-label="Clear log search"
+                  style={{ border: 'none', background: 'transparent', color: '#94a3b8', cursor: 'pointer', padding: 0, fontWeight: 700 }}
+                >
+                  ×
+                </button>
+              )}
             </label>
           </div>
 
-          <div className="ops-scroll-list">
+          <div className="ops-log-timeline">
             {filteredAudit.length === 0 ? (
-              <div className="text-sm muted" style={{ padding: '20px 0', textAlign: 'center' }}>
+              <div className="text-sm muted" style={{ padding: '24px 0', textAlign: 'center' }}>
                 No matching log entries found.
               </div>
             ) : (
@@ -857,17 +987,20 @@ export default function OverviewPage() {
                   .slice(0, 2)
                   .toUpperCase();
                 return (
-                  <div key={a.id} className="ops-act-row" style={{ '--act-col': a.col, '--act-soft': a.soft }}>
-                    <div className="ops-act-avatar">{initials}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="flex justify-between items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <strong style={{ fontSize: 12.5 }}>{a.actor}</strong>
-                          <span className="ops-act-pill">{a.action}</span>
+                  <div key={a.id} className="ops-tl-entry" style={{ '--act-col': a.col, '--act-soft': a.soft }}>
+                    <span className="ops-tl-node" aria-hidden="true" />
+                    <div className="ops-act-row">
+                      <div className="ops-act-avatar">{initials}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="flex justify-between items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <strong style={{ fontSize: 12.5, color: '#111827' }}>{a.actor}</strong>
+                            <span className="ops-act-pill">{a.action}</span>
+                          </div>
+                          <span className="ops-tl-time mono">{a.timeLabel}</span>
                         </div>
-                        <span className="mono text-xs muted">{a.timeLabel}</span>
+                        <div className="ops-tl-detail">{a.detail}</div>
                       </div>
-                      <div className="text-xs muted" style={{ marginTop: 3, lineHeight: 1.45 }}>{a.detail}</div>
                     </div>
                   </div>
                 );
@@ -877,7 +1010,7 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <div className="disclaimer-banner">
+      <div className="disclaimer-banner ops-advisory">
         <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
         <div>
           <strong>Advisory Note:</strong> Risk estimates help field teams plan ahead and are not confirmed closure orders. Always confirm active road conditions with local district offices before dispatch.

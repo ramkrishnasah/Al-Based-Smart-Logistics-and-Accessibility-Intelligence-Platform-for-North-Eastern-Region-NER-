@@ -134,8 +134,7 @@ export default function SiteFooter() {
         {/* Bottom Copyright & Utility Strip */}
         <div className="sf-bottom">
           <div className="sf-copy">
-            &copy; {new Date().getFullYear()} <strong>NER Logistics Network</strong>. Crafted for North East India connectivity planning.
-            <span className="sf-note"> · Powered by MongoDB Atlas</span>
+            &copy; {new Date().getFullYear()} <strong>NER Logistics Network</strong>.
           </div>
 
           <div className="sf-bottom-links">

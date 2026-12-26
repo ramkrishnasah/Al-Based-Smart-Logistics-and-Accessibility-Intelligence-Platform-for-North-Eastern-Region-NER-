@@ -138,7 +138,8 @@ router.get('/auth/demo-accounts', (_req, res) => {
 });
 
 router.post('/auth/login', (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, selectedRole, role } = req.body || {};
+  const chosenRole = String(selectedRole || role || '').trim();
   const store = loadStore();
   const user = store.users.find((u) => u.email.toLowerCase() === String(email || '').trim().toLowerCase());
   if (!user || !bcrypt.compareSync(String(password || ''), user.passwordHash)) {
@@ -146,6 +147,20 @@ router.post('/auth/login', (req, res) => {
   }
   if (!user.active) {
     return res.status(403).json({ message: 'Account is suspended. Contact System Administrator.' });
+  }
+  if (chosenRole && chosenRole !== user.role) {
+    const selectedRoleLabel = store.meta.roleMeta[chosenRole]?.label || chosenRole;
+    const actualRoleLabel = store.meta.roleMeta[user.role]?.label || user.role;
+    logAudit(store, user.name, 'LOGIN_ROLE_MISMATCH', `Wrong role chosen: selected ${chosenRole}, actual role is ${user.role}`);
+    saveStore(store);
+    return res.status(403).json({
+      code: 'ROLE_MISMATCH',
+      message: `Wrong role selected! You selected "${selectedRoleLabel}", but this account is registered as "${actualRoleLabel}".`,
+      selectedRole: chosenRole,
+      actualRole: user.role,
+      selectedRoleLabel,
+      actualRoleLabel,
+    });
   }
   user.lastLogin = new Date().toISOString();
   logAudit(store, user.name, 'LOGIN', `Logged in as ${user.role}`);
@@ -165,7 +180,15 @@ router.post('/auth/register', (req, res) => {
     return res.status(409).json({ message: 'Email is already registered' });
   }
   const allowedSelfRoles = ['citizen', 'driver'];
+  const requestableRoles = [
+    'logistics_manager',
+    'warehouse_manager',
+    'emergency_team',
+    'accessibility_officer',
+    'gov_authority',
+  ];
   const assignedRole = allowedSelfRoles.includes(role) ? role : 'citizen';
+  const requestedRole = requestableRoles.includes(role) ? role : '';
   const cleanCustomRole = role === 'other' && typeof customRole === 'string' ? customRole.trim().slice(0, 60) : '';
 
   const user = {
@@ -174,6 +197,8 @@ router.post('/auth/register', (req, res) => {
     email: email.trim().toLowerCase(),
     passwordHash: bcrypt.hashSync(password, 8),
     role: assignedRole,
+    requestedRole,
+    approvalStatus: requestedRole ? 'pending' : 'approved',
     customRole: cleanCustomRole,
     state: typeof state === 'string' && state.trim() ? state.trim().slice(0, 60) : 'Assam',
     phone: phone || '',
@@ -187,7 +212,9 @@ router.post('/auth/register', (req, res) => {
     'REGISTER',
     cleanCustomRole
       ? `New Other (${cleanCustomRole}) account registered with ${assignedRole} access`
-      : `New ${assignedRole} account registered`
+      : requestedRole
+        ? `New account registered requesting ${requestedRole} (pending admin approval; assigned ${assignedRole})`
+        : `New ${assignedRole} account registered`
   );
   saveStore(store);
 
@@ -397,10 +424,10 @@ router.get('/shipments', (req, res) => {
     const q = String(search).toLowerCase();
     items = items.filter(
       (s) =>
-        s.id.toLowerCase().includes(q) ||
-        s.trackingCode.toLowerCase().includes(q) ||
-        s.title.toLowerCase().includes(q) ||
-        s.customerName.toLowerCase().includes(q)
+        String(s.id || '').toLowerCase().includes(q) ||
+        String(s.trackingCode || '').toLowerCase().includes(q) ||
+        String(s.title || '').toLowerCase().includes(q) ||
+        String(s.customerName || '').toLowerCase().includes(q)
     );
   }
   res.json({ shipments: items });
@@ -408,8 +435,12 @@ router.get('/shipments', (req, res) => {
 
 router.get('/shipments/track/:code', (req, res) => {
   const store = loadStore();
-  const code = req.params.code.toLowerCase();
-  const s = store.shipments.find((x) => x.id.toLowerCase() === code || x.trackingCode.toLowerCase() === code);
+  const code = String(req.params.code || '').toLowerCase();
+  const s = store.shipments.find(
+    (x) =>
+      String(x?.id || '').toLowerCase() === code ||
+      String(x?.trackingCode || '').toLowerCase() === code
+  );
   if (!s) return res.status(404).json({ message: 'No shipment found with that ID or tracking code' });
   const nodeName = (id) => store.nodes.find((n) => n.id === id)?.name || id;
   res.json({
@@ -1297,6 +1328,238 @@ router.get('/gov/district', optionalAuth, (req, res) => {
     nearbyWarehouse: nearbyWh,
     localShipments: store.shipments.filter((s) => s.destination === district.nodeId || s.origin === district.nodeId),
   });
+});
+
+// ---------- Citizen / Customer Dashboard (CUS-01 to CUS-17) ----------
+function computeShipmentCharge(distanceKm = 180, weightKg = 50, accessibilitySupport = false) {
+  const distFee = Math.round(Math.max(40, distanceKm) * 4.5);
+  const weightFee = Math.round(Math.max(1, weightKg) * 2.2);
+  const accessFee = accessibilitySupport ? 0 : 0; // Priority accessibility support offered free of charge
+  return 120 + distFee + weightFee + accessFee;
+}
+
+router.get('/citizen/summary', optionalAuth, (req, res) => {
+  const store = loadStore();
+  if (!Array.isArray(store.citizenComplaints)) store.citizenComplaints = [];
+  if (!Array.isArray(store.citizenFeedback)) store.citizenFeedback = [];
+
+  const nodeName = (id) => store.nodes.find((n) => n.id === id)?.name || id;
+  const allShipments = store.shipments
+    .filter((s) => s && s.id)
+    .map((s) => {
+      const distKm = s.distanceKm || (s.routePath?.length ? s.routePath.length * 145 : 220);
+      const amount = s.paymentAmount || computeShipmentCharge(distKm, s.weightKg || 50, Boolean(s.accessibilitySupport));
+      const paymentStatus = s.paymentStatus || (s.status === 'delivered' ? 'paid' : 'pending');
+      return {
+        ...s,
+        originName: nodeName(s.origin),
+        destinationName: nodeName(s.destination),
+        routePathNames: (s.routePath || []).map(nodeName),
+        driverName: store.users.find((u) => u.id === s.driverId)?.name || 'Assigned soon',
+        vehicle: store.vehicles.find((v) => v.id === s.vehicleId) || null,
+        paymentAmount: amount,
+        paymentStatus,
+      };
+    });
+
+  const notifications = (store.notifications || [])
+    .filter((n) => !n.targetRoles || n.targetRoles.includes('all') || n.targetRoles.includes('citizen'))
+    .slice(0, 12);
+
+  res.json({
+    shipments: allShipments,
+    complaints: store.citizenComplaints.slice(0, 30),
+    feedback: store.citizenFeedback.slice(0, 30),
+    notifications,
+    emergenciesCount: (store.emergencies || []).filter((e) => e.status !== 'resolved').length,
+  });
+});
+
+router.post('/citizen/delivery-request', optionalAuth, (req, res) => {
+  const {
+    title,
+    origin,
+    destination,
+    deliveryAddress = '',
+    pickupCoords = null,
+    weightKg = 10,
+    category = 'parcel',
+    customerName = '',
+    phone = '',
+    accessibilitySupport = false,
+    accessibilityNotes = '',
+    paymentMethod = 'upi',
+  } = req.body || {};
+
+  if (!title || !origin || !destination || origin === destination) {
+    return res.status(400).json({ message: 'Parcel description, pickup hub, and a distinct destination hub are required.' });
+  }
+
+  const store = loadStore();
+  const opt = optimizeRoute(store.nodes, store.edges, origin, destination, { mode: 'safest' });
+  const routePath = opt.primary ? opt.primary.path : [origin, destination];
+  const distanceKm = opt.primary ? opt.primary.totalDistanceKm : 240;
+  const etaMinutes = opt.etaPrediction ? opt.etaPrediction.predictedMinutes : 360;
+  const amount = computeShipmentCharge(distanceKm, Number(weightKg) || 10, Boolean(accessibilitySupport));
+  const now = new Date().toISOString();
+
+  const shipment = {
+    id: nextId('SHP', store.shipments),
+    title: String(title).trim().slice(0, 90),
+    category,
+    priority: accessibilitySupport ? 'high' : 'normal',
+    origin,
+    destination,
+    deliveryAddress: String(deliveryAddress || '').trim().slice(0, 180),
+    pickupCoords: pickupCoords && typeof pickupCoords.lat === 'number' ? pickupCoords : null,
+    weightKg: Math.max(1, Number(weightKg) || 10),
+    distanceKm,
+    status: 'pending',
+    vehicleId: null,
+    driverId: null,
+    routeMode: 'safest',
+    routePath,
+    eta: new Date(Date.now() + etaMinutes * 60000).toISOString(),
+    createdAt: now,
+    customerName: String(req.user?.name || customerName || 'Citizen User').trim(),
+    customerPhone: String(req.user?.phone || phone || '').trim(),
+    accessibilitySupport: Boolean(accessibilitySupport),
+    accessibilityNotes: String(accessibilityNotes || '').trim().slice(0, 180),
+    paymentAmount: amount,
+    paymentMethod,
+    paymentStatus: paymentMethod === 'cod' ? 'pending' : 'pending',
+    trackingCode: `NER-CUS-${Math.floor(200 + Math.random() * 799)}`,
+    progressPct: 5,
+  };
+
+  store.shipments.unshift(shipment);
+  store.notifications.unshift({
+    id: nextId('NTF', store.notifications),
+    type: 'info',
+    title: `Pickup booked: ${shipment.id}`,
+    message: `${shipment.title} scheduled (${shipment.origin} → ${shipment.destination})${accessibilitySupport ? ' with accessibility support.' : '.'}`,
+    targetRoles: ['all', 'citizen', 'logistics_manager'],
+    read: false,
+    timestamp: now,
+  });
+  logAudit(store, shipment.customerName, 'DELIVERY_REQUEST', `Booked ${shipment.id} (${shipment.origin}→${shipment.destination}, ₹${amount})`);
+  saveStore(store);
+  res.status(201).json({ shipment });
+});
+
+router.post('/citizen/payments/:id/pay', optionalAuth, (req, res) => {
+  const store = loadStore();
+  const target = store.shipments.find((s) => s.id === req.params.id || s.trackingCode === req.params.id);
+  if (!target) return res.status(404).json({ message: 'Shipment not found.' });
+  target.paymentStatus = 'paid';
+  target.paymentRef = `TXN-${Date.now().toString().slice(-6)}`;
+  target.paidAt = new Date().toISOString();
+  target.paymentMethod = req.body?.method || target.paymentMethod || 'upi';
+  logAudit(store, req.user?.name || target.customerName || 'Citizen', 'PAYMENT_PAID', `Payment marked paid for ${target.id} (${target.paymentRef})`);
+  saveStore(store);
+  res.json({ shipment: target });
+});
+
+router.post('/citizen/complaints', optionalAuth, (req, res) => {
+  const { shipmentId = '', category = 'delayed', description = '', contact = '' } = req.body || {};
+  if (!description || String(description).trim().length < 5) {
+    return res.status(400).json({ message: 'Please describe the issue (at least 5 characters).' });
+  }
+  const store = loadStore();
+  if (!Array.isArray(store.citizenComplaints)) store.citizenComplaints = [];
+  const complaint = {
+    id: nextId('CMP', store.citizenComplaints),
+    shipmentId: String(shipmentId || 'General').trim(),
+    category,
+    description: String(description).trim().slice(0, 300),
+    contact: String(contact || req.user?.email || '').trim(),
+    reportedBy: req.user?.name || 'Citizen User',
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  store.citizenComplaints.unshift(complaint);
+  store.notifications.unshift({
+    id: nextId('NTF', store.notifications),
+    type: 'warning',
+    title: `Complaint logged: ${complaint.id}`,
+    message: `${complaint.category} issue on ${complaint.shipmentId} — ${complaint.description.slice(0, 80)}`,
+    targetRoles: ['all', 'citizen', 'logistics_manager'],
+    read: false,
+    timestamp: complaint.createdAt,
+  });
+  logAudit(store, complaint.reportedBy, 'COMPLAINT', `Registered ${complaint.id} (${complaint.category}) for ${complaint.shipmentId}`);
+  saveStore(store);
+  res.status(201).json({ complaint });
+});
+
+router.post('/citizen/feedback', optionalAuth, (req, res) => {
+  const { shipmentId = '', rating = 5, driverName = '', comment = '' } = req.body || {};
+  const stars = Math.min(5, Math.max(1, Number(rating) || 5));
+  const store = loadStore();
+  if (!Array.isArray(store.citizenFeedback)) store.citizenFeedback = [];
+  const entry = {
+    id: nextId('FDB', store.citizenFeedback),
+    shipmentId: String(shipmentId || 'General').trim(),
+    driverName: String(driverName || 'Assigned Driver').trim(),
+    rating: stars,
+    comment: String(comment || '').trim().slice(0, 260),
+    submittedBy: req.user?.name || 'Citizen User',
+    createdAt: new Date().toISOString(),
+  };
+  store.citizenFeedback.unshift(entry);
+  logAudit(store, entry.submittedBy, 'FEEDBACK', `Rated ${entry.driverName} ${stars}/5 on ${entry.shipmentId}`);
+  saveStore(store);
+  res.status(201).json({ feedback: entry });
+});
+
+router.post('/citizen/emergency', optionalAuth, (req, res) => {
+  const { title = '', state = 'Assam', type = 'road_blockage', location = '', details = '' } = req.body || {};
+  if (!title.trim() && !details.trim()) {
+    return res.status(400).json({ message: 'Please provide an emergency title or location details.' });
+  }
+  const store = loadStore();
+  const now = new Date().toISOString();
+  const emergency = {
+    id: nextId('EMG', store.emergencies || []),
+    title: String(title.trim() || `${type.replace('_', ' ')} near ${location || state}`).slice(0, 90),
+    state,
+    severity: 'high',
+    status: 'active',
+    affectedPopulation: 0,
+    prioritySupplies: ['Rescue Assessment', 'Road Clearance'],
+    location: String(location || state).trim(),
+    notes: String(details || 'Reported via Citizen / Customer Portal').trim().slice(0, 260),
+    reportedBy: req.user?.name || 'Citizen User',
+    createdAt: now,
+  };
+  store.emergencies.unshift(emergency);
+  store.notifications.unshift({
+    id: nextId('NTF', store.notifications),
+    type: 'danger',
+    title: `Emergency Report: ${emergency.title}`,
+    message: `${state} — ${emergency.notes.slice(0, 100)}`,
+    targetRoles: ['all', 'emergency_team', 'gov_authority'],
+    read: false,
+    timestamp: now,
+  });
+  logAudit(store, emergency.reportedBy, 'EMERGENCY_REPORT', `Citizen reported ${emergency.id}: ${emergency.title}`);
+  saveStore(store);
+  res.status(201).json({ emergency });
+});
+
+router.patch('/citizen/profile', authRequired, (req, res) => {
+  const { name, phone, address, state, preferredLanguage } = req.body || {};
+  const store = loadStore();
+  const user = store.users.find((u) => u.id === req.user.id);
+  if (!user) return res.status(404).json({ message: 'User not found.' });
+  if (typeof name === 'string' && name.trim()) user.name = name.trim().slice(0, 80);
+  if (typeof phone === 'string') user.phone = phone.trim().slice(0, 24);
+  if (typeof address === 'string') user.address = address.trim().slice(0, 180);
+  if (typeof state === 'string' && state.trim()) user.state = state.trim().slice(0, 60);
+  if (typeof preferredLanguage === 'string' && preferredLanguage.trim()) user.preferredLanguage = preferredLanguage.trim().slice(0, 24);
+  logAudit(store, user.name, 'PROFILE_UPDATE', `Updated profile & language (${user.preferredLanguage || 'English'})`);
+  saveStore(store);
+  res.json({ user: sanitizeUser(user) });
 });
 
 module.exports = router;

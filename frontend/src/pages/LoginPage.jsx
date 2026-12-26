@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Bell, Eye, EyeOff, Lock, LogIn, Mail, Map as MapIcon, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { LOGIN_ROLE_OPTIONS, ROLE_DASHBOARD_ROUTES, useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import RoleFilterPicker from '../components/RoleFilterPicker';
 
 export default function LoginPage({ initialMode = 'login' }) {
   const { user, roleMeta, login, register, demoAccounts } = useAuth();
@@ -38,6 +39,7 @@ export default function LoginPage({ initialMode = 'login' }) {
   }
   const [email, setEmail] = useState('logistics@ner.gov.in');
   const [password, setPassword] = useState('ner123');
+  const [loginRole, setLoginRole] = useState('logistics_manager');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
@@ -55,9 +57,10 @@ export default function LoginPage({ initialMode = 'login' }) {
     setBusy(true);
     try {
       if (mode === 'login') {
-        await login(email, password);
+        const loggedInUser = await login(email, password, loginRole);
+        navigate(ROLE_DASHBOARD_ROUTES[loggedInUser?.role] || '/');
       } else {
-        await register({
+        const createdUser = await register({
           name,
           email,
           password,
@@ -65,8 +68,8 @@ export default function LoginPage({ initialMode = 'login' }) {
           role: regRole,
           customRole: regRole === 'other' ? customRole.trim() : '',
         });
+        navigate(ROLE_DASHBOARD_ROUTES[createdUser?.role] || '/');
       }
-      navigate('/');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -77,15 +80,11 @@ export default function LoginPage({ initialMode = 'login' }) {
   async function quickLogin(acc) {
     setError('');
     setBusy(true);
+    setLoginRole(acc.role);
+    setEmail(acc.email);
     try {
-      await login(acc.email, 'ner123');
-      if (acc.role === 'driver') navigate('/driver');
-      else if (acc.role === 'warehouse_manager') navigate('/warehouse');
-      else if (acc.role === 'emergency_team') navigate('/emergencies');
-      else if (acc.role === 'accessibility_officer') navigate('/accessibility');
-      else if (acc.role === 'citizen') navigate('/citizen');
-      else if (acc.role === 'admin') navigate('/admin');
-      else navigate('/');
+      const loggedInUser = await login(acc.email, 'ner123', acc.role);
+      navigate(ROLE_DASHBOARD_ROUTES[loggedInUser?.role] || '/');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -263,7 +262,7 @@ export default function LoginPage({ initialMode = 'login' }) {
               {mode === 'login' ? 'Access Platform' : 'Create Account'}
             </h2>
             <p className="muted text-xs">
-              {mode === 'login' ? 'Sign in with credentials or pick a 1-click role below' : 'Register as a Citizen, Transporter, or Other'}
+              {mode === 'login' ? 'Sign in with credentials or pick a 1-click role below' : 'Filter and select your role to register'}
             </p>
           </div>
           <div className="tabs">
@@ -328,6 +327,22 @@ export default function LoginPage({ initialMode = 'login' }) {
               />
             </div>
           )}
+          {mode === 'login' && (
+            <div className="field">
+              <label>Select Role</label>
+              <select
+                className="select"
+                required
+                value={loginRole}
+                onChange={(e) => setLoginRole(e.target.value)}
+                aria-label="Select your account role"
+              >
+                {LOGIN_ROLE_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field">
             <label>Email Address</label>
             <div style={{ position: 'relative' }}>
@@ -343,7 +358,7 @@ export default function LoginPage({ initialMode = 'login' }) {
               />
             </div>
           </div>
-          <div className={mode === 'register' ? 'grid grid-2' : 'grid'} style={{ gap: 10 }}>
+          <div className="grid" style={{ gap: 10 }}>
             <div className="field">
               <label>Password</label>
               <div style={{ position: 'relative' }}>
@@ -380,29 +395,14 @@ export default function LoginPage({ initialMode = 'login' }) {
               </div>
             </div>
             {mode === 'register' && (
-              <div className="field">
-                <label>Role</label>
-                <select className="select" value={regRole} onChange={(e) => setRegRole(e.target.value)}>
-                  <option value="citizen">Citizen / Customer</option>
-                  <option value="driver">Transporter / Driver</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
+              <RoleFilterPicker
+                value={regRole}
+                onChange={setRegRole}
+                customRole={customRole}
+                onCustomRoleChange={setCustomRole}
+              />
             )}
           </div>
-          {mode === 'register' && regRole === 'other' && (
-            <div className="field">
-              <label>Specify Role / Occupation</label>
-              <input
-                className="input"
-                required
-                maxLength={60}
-                value={customRole}
-                onChange={(e) => setCustomRole(e.target.value)}
-                placeholder="e.g. Researcher, NGO Coordinator, Business Owner"
-              />
-            </div>
-          )}
           {mode === 'login' && (
             <div className="flex justify-between items-center text-xs" style={{ marginTop: 1 }}>
               <label className="flex items-center gap-2" style={{ color: '#475569', cursor: 'pointer' }}>

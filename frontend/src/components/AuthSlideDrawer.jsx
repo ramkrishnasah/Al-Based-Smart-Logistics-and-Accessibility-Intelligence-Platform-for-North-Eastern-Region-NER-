@@ -15,7 +15,8 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { LOGIN_ROLE_OPTIONS, ROLE_DASHBOARD_ROUTES, useAuth } from '../context/AuthContext';
+import RoleFilterPicker from './RoleFilterPicker';
 
 const STATES = ['Assam', 'Arunachal Pradesh', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim', 'Other'];
 
@@ -27,6 +28,7 @@ export default function AuthSlideDrawer() {
 
   const [email, setEmail] = useState('logistics@ner.gov.in');
   const [password, setPassword] = useState('ner123');
+  const [loginRole, setLoginRole] = useState('logistics_manager');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [state, setState] = useState('Assam');
@@ -55,9 +57,11 @@ export default function AuthSlideDrawer() {
     setBusy(true);
     try {
       if (mode === 'login') {
-        await login(email, password);
+        const loggedInUser = await login(email, password, loginRole);
+        closeAuthDrawer();
+        navigate(ROLE_DASHBOARD_ROUTES[loggedInUser?.role] || '/');
       } else {
-        await register({
+        const createdUser = await register({
           name,
           email,
           password,
@@ -65,8 +69,9 @@ export default function AuthSlideDrawer() {
           role: regRole,
           customRole: regRole === 'other' ? customRole.trim() : '',
         });
+        closeAuthDrawer();
+        navigate(ROLE_DASHBOARD_ROUTES[createdUser?.role] || '/');
       }
-      closeAuthDrawer();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -77,16 +82,12 @@ export default function AuthSlideDrawer() {
   async function quickLogin(acc) {
     setError('');
     setBusy(true);
+    setLoginRole(acc.role);
+    setEmail(acc.email);
     try {
-      await login(acc.email, 'ner123');
+      const loggedInUser = await login(acc.email, 'ner123', acc.role);
       closeAuthDrawer();
-      if (acc.role === 'driver') navigate('/driver');
-      else if (acc.role === 'warehouse_manager') navigate('/warehouse');
-      else if (acc.role === 'emergency_team') navigate('/emergencies');
-      else if (acc.role === 'accessibility_officer') navigate('/accessibility');
-      else if (acc.role === 'citizen') navigate('/citizen');
-      else if (acc.role === 'admin') navigate('/admin');
-      else navigate('/');
+      navigate(ROLE_DASHBOARD_ROUTES[loggedInUser?.role] || '/');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -247,6 +248,23 @@ export default function AuthSlideDrawer() {
               </div>
             )}
 
+            {mode === 'login' && (
+              <div className="field">
+                <label>Select Role</label>
+                <select
+                  className="select"
+                  required
+                  value={loginRole}
+                  onChange={(e) => setLoginRole(e.target.value)}
+                  aria-label="Select your account role"
+                >
+                  {LOGIN_ROLE_OPTIONS.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="field">
               <label>Email Address</label>
               <div className="input-icon-wrap">
@@ -262,7 +280,7 @@ export default function AuthSlideDrawer() {
               </div>
             </div>
 
-            <div className={mode === 'register' ? 'grid grid-2' : 'grid'} style={{ gap: 10 }}>
+            <div className="grid" style={{ gap: 10 }}>
               <div className="field">
                 <label>Password</label>
                 <div className="input-icon-wrap">
@@ -288,30 +306,15 @@ export default function AuthSlideDrawer() {
               </div>
 
               {mode === 'register' && (
-                <div className="field">
-                  <label>Role</label>
-                  <select className="select" value={regRole} onChange={(e) => setRegRole(e.target.value)}>
-                    <option value="citizen">Citizen / Customer</option>
-                    <option value="driver">Transporter / Driver</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
+                <RoleFilterPicker
+                  value={regRole}
+                  onChange={setRegRole}
+                  customRole={customRole}
+                  onCustomRoleChange={setCustomRole}
+                  compact
+                />
               )}
             </div>
-
-            {mode === 'register' && regRole === 'other' && (
-              <div className="field">
-                <label>Specify Role / Occupation</label>
-                <input
-                  className="input"
-                  required
-                  maxLength={60}
-                  value={customRole}
-                  onChange={(e) => setCustomRole(e.target.value)}
-                  placeholder="e.g. Researcher, NGO Coordinator, Business Owner"
-                />
-              </div>
-            )}
 
             <button className="slide-submit-btn" type="submit" disabled={busy}>
               <ShieldCheck size={16} />

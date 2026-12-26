@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import OverviewPage from './pages/OverviewPage';
+import LogisticsDashboardPage from './pages/LogisticsDashboardPage';
 import MapRoutingPage from './pages/MapRoutingPage';
 import ShipmentsFleetPage from './pages/ShipmentsFleetPage';
 import RiskAiPage from './pages/RiskAiPage';
@@ -100,13 +101,16 @@ function MainApp() {
             </RoleProtectedRoute>
           }
         />
-        <Route path="/logistics/dashboard" element={<OverviewPage />} />
+        <Route path="/logistics/dashboard" element={<LogisticsDashboardPage />} />
         <Route path="/logistics/shipments" element={<ShipmentsFleetPage initialTab="shipments" />} />
         <Route path="/logistics/fleet" element={<ShipmentsFleetPage initialTab="fleet" />} />
         <Route path="/routes" element={<MapRoutingPage />} />
         <Route path="/warehouse/dashboard" element={<WarehousePage />} />
         <Route path="/emergency/dashboard" element={<EmergenciesPage />} />
         <Route path="/analytics/dashboard" element={<ArchitectureBlueprintPage />} />
+        <Route path="/driver/dashboard" element={<DriverPage />} />
+        <Route path="/citizen/dashboard" element={<CitizenPage />} />
+        <Route path="/accessibility/dashboard" element={<AccessibilityPage />} />
         <Route path="/map" element={<MapRoutingPage />} />
         <Route path="/accessibility" element={<AccessibilityPage />} />
         <Route path="/reports" element={<ReportsCenterPage />} />

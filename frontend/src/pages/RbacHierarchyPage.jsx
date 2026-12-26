@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   ArrowRight,
   Building2,
   Check,
@@ -15,6 +16,8 @@ import {
   ShieldCheck,
   Siren,
   Target,
+  TrendingUp,
+  Truck,
   Users,
   X,
 } from 'lucide-react';
@@ -125,6 +128,97 @@ function describePerm(code) {
   return `Can ${actions.join(', ')}.${scopeText}`;
 }
 
+const OBJECTIVE_META = {
+  'Smart logistics': {
+    cat: 'operations',
+    catLabel: 'Operations',
+    impact: 'Live dispatch, load handoffs & delivery tracking across hubs.',
+    accent: '#1d4ed8',
+    soft: '#eff6ff',
+    ring: '#dbeafe',
+    Icon: Truck,
+  },
+  'Route intelligence': {
+    cat: 'intelligence',
+    catLabel: 'Intelligence',
+    impact: 'Compare safer corridors by weather, distance & travel risk.',
+    accent: '#0f766e',
+    soft: '#f0fdfa',
+    ring: '#ccfbf1',
+    Icon: Route,
+  },
+  'Accessibility intelligence': {
+    cat: 'intelligence',
+    catLabel: 'Intelligence',
+    impact: 'Score hill & district connectivity to surface isolated towns.',
+    accent: '#b45309',
+    soft: '#fffbeb',
+    ring: '#fde68a',
+    Icon: Compass,
+  },
+  'Infrastructure monitoring': {
+    cat: 'operations',
+    catLabel: 'Operations',
+    impact: 'Map road status, bridges, depots & corridor bottlenecks.',
+    accent: '#4338ca',
+    soft: '#eef2ff',
+    ring: '#c7d2fe',
+    Icon: Building2,
+  },
+  'Real-time monitoring': {
+    cat: 'operations',
+    catLabel: 'Operations',
+    impact: 'Live GPS updates, fleet utilization & delay visibility.',
+    accent: '#0284c7',
+    soft: '#f0f9ff',
+    ring: '#bae6fd',
+    Icon: Activity,
+  },
+  'Disaster management': {
+    cat: 'resilience',
+    catLabel: 'Resilience & Public',
+    impact: 'Prioritize medicines, food & rescue convoys on safe routes.',
+    accent: '#be123c',
+    soft: '#fff1f2',
+    ring: '#fecdd3',
+    Icon: Siren,
+  },
+  'Predictive analytics': {
+    cat: 'intelligence',
+    catLabel: 'Intelligence',
+    impact: '7-day demand trends, ETA estimates & hazard risk alerts.',
+    accent: '#6d28d9',
+    soft: '#f5f3ff',
+    ring: '#ddd6fe',
+    Icon: TrendingUp,
+  },
+  'Government planning': {
+    cat: 'resilience',
+    catLabel: 'Resilience & Public',
+    impact: 'Guide new warehouse, feeder road & district investments.',
+    accent: '#059669',
+    soft: '#ecfdf5',
+    ring: '#a7f3d0',
+    Icon: MapIcon,
+  },
+  'Citizen accessibility': {
+    cat: 'resilience',
+    catLabel: 'Resilience & Public',
+    impact: 'Public road alerts, nearby services & blockage reporting.',
+    accent: '#334155',
+    soft: '#f1f5f9',
+    ring: '#cbd5e1',
+    Icon: Users,
+  },
+};
+
+const OBJECTIVE_TABS = [
+  { key: 'all', label: 'All Objectives' },
+  { key: 'operations', label: 'Operations' },
+  { key: 'intelligence', label: 'Intelligence' },
+  { key: 'resilience', label: 'Resilience & Public' },
+];
+
 export default function RbacHierarchyPage() {
   const { user, login, demoAccounts } = useAuth();
   const navigate = useNavigate();
@@ -136,6 +230,7 @@ export default function RbacHierarchyPage() {
   const [accessFilter, setAccessFilter] = useState('all');
   const [focusRole, setFocusRole] = useState('');
   const [selectedCell, setSelectedCell] = useState(null);
+  const [objFilter, setObjFilter] = useState('all');
 
   useEffect(() => {
     api.getRbac()
@@ -687,34 +782,90 @@ export default function RbacHierarchyPage() {
         </div>
       </div>
 
-      {/* 9 Complete Project Objectives */}
-      <div className="card">
+      {/* 9 Complete Project Objectives — Balanced 3×3 Real-Time Grid */}
+      <div className="card obj-card-shell">
         <div className="card-header">
           <div>
-            <div className="card-title"><Target size={16} color="#059669" /> 2. Complete Project Objectives Mapping</div>
-            <div className="card-sub">All 9 objectives implemented across live interactive modules</div>
+            <div className="card-title"><Target size={16} color="#059669" /> Project Objectives &amp; Live Module Mapping</div>
+            <div className="card-sub">All {objectives.length} platform goals connected to working real-time modules across the North East</div>
+          </div>
+          <span className="obj-live-pill">
+            <span className="obj-live-dot" />
+            {objectives.length}/{objectives.length} Live
+          </span>
+        </div>
+
+        <div className="obj-toolbar">
+          <div className="pm-filters">
+            {OBJECTIVE_TABS.map((t) => {
+              const count = t.key === 'all'
+                ? objectives.length
+                : objectives.filter((o) => (OBJECTIVE_META[o.objective]?.cat || 'operations') === t.key).length;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`pm-pill ${objFilter === t.key ? 'is-active' : ''}`}
+                  onClick={() => setObjFilter(t.key)}
+                >
+                  {t.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-xs muted">Click any card to open its live module</span>
+        </div>
+
+        <div className="card-pad">
+          <div className="obj-grid">
+            {objectives
+              .map((o, i) => ({ ...o, idx: i, meta: OBJECTIVE_META[o.objective] || OBJECTIVE_META['Smart logistics'] }))
+              .filter((o) => objFilter === 'all' || o.meta.cat === objFilter)
+              .map((o) => {
+                const ObjIcon = o.meta.Icon;
+                return (
+                  <Link
+                    key={o.objective}
+                    to={o.route}
+                    className="obj-item"
+                    style={{
+                      '--obj-accent': o.meta.accent,
+                      '--obj-soft': o.meta.soft,
+                      '--obj-ring': o.meta.ring,
+                    }}
+                  >
+                    <div>
+                      <div className="obj-item-top">
+                        <div className="obj-item-meta">
+                          <span className="obj-icon">
+                            <ObjIcon size={16} strokeWidth={2} />
+                          </span>
+                          <span className="obj-cat">{o.meta.catLabel}</span>
+                        </div>
+                        <span className="obj-num">{String(o.idx + 1).padStart(2, '0')}</span>
+                      </div>
+                      <h3 className="obj-title">{o.objective}</h3>
+                      <p className="obj-func">{o.functionality}</p>
+                      <p className="obj-impact">{o.meta.impact}</p>
+                    </div>
+
+                    <div className="obj-foot">
+                      <span className="fq-route">{o.route}</span>
+                      <span className="obj-action">
+                        Open <ArrowRight size={13} />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
           </div>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr><th>#</th><th>Objective</th><th>Platform Functionality</th><th>Live Module</th></tr>
-            </thead>
-            <tbody>
-              {objectives.map((o, i) => (
-                <tr key={o.objective}>
-                  <td className="mono muted">{String(i + 1).padStart(2, '0')}</td>
-                  <td><strong>{o.objective}</strong></td>
-                  <td>{o.functionality}</td>
-                  <td>
-                    <Link to={o.route} className="btn btn-outline btn-sm">
-                      Open <ArrowRight size={12} />
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="obj-footer-bar">
+          <span>2027 Readiness · Real-time state &amp; corridor data synced across 8 NER states</span>
+          <span className="pm-audit">
+            <Check size={13} /> All modules operational
+          </span>
         </div>
       </div>
     </>
