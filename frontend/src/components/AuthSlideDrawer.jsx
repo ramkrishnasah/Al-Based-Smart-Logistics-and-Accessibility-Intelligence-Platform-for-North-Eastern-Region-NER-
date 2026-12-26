@@ -17,8 +17,7 @@ import {
 } from 'lucide-react';
 import { LOGIN_ROLE_OPTIONS, ROLE_DASHBOARD_ROUTES, useAuth } from '../context/AuthContext';
 import RoleFilterPicker from './RoleFilterPicker';
-
-const STATES = ['Assam', 'Arunachal Pradesh', 'Meghalaya', 'Nagaland', 'Manipur', 'Mizoram', 'Tripura', 'Sikkim', 'Other'];
+import { NER_STATES, OTHER_INDIAN_STATES, UNION_TERRITORIES, OTHER_COUNTRY_OPTION } from '../config/regions';
 
 export default function AuthSlideDrawer() {
   const { authDrawer, openAuthDrawer, closeAuthDrawer, user, roleMeta, login, register, demoAccounts } = useAuth();
@@ -65,7 +64,7 @@ export default function AuthSlideDrawer() {
           name,
           email,
           password,
-          state: state === 'Other' ? customState.trim() : state,
+          state: state === OTHER_COUNTRY_OPTION ? customState.trim() : state,
           role: regRole,
           customRole: regRole === 'other' ? customRole.trim() : '',
         });
@@ -228,22 +227,33 @@ export default function AuthSlideDrawer() {
                 <div className="field">
                   <label>State</label>
                   <select className="select" value={state} onChange={(e) => setState(e.target.value)}>
-                    {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    <optgroup label="North Eastern States (8)">
+                      {NER_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </optgroup>
+                    <optgroup label="Other Indian States (21)">
+                      {OTHER_INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </optgroup>
+                    <optgroup label="Union Territories">
+                      {UNION_TERRITORIES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </optgroup>
+                    <optgroup label="International">
+                      <option value={OTHER_COUNTRY_OPTION}>Other Country</option>
+                    </optgroup>
                   </select>
                 </div>
               </div>
             )}
 
-            {mode === 'register' && state === 'Other' && (
+            {mode === 'register' && state === OTHER_COUNTRY_OPTION && (
               <div className="field">
-                <label>Specify State / Region</label>
+                <label>Specify Country</label>
                 <input
                   className="input"
                   required
                   maxLength={60}
                   value={customState}
                   onChange={(e) => setCustomState(e.target.value)}
-                  placeholder="e.g. West Bengal, Delhi, Outside India"
+                  placeholder="e.g. Bhutan, Nepal, Bangladesh, Singapore, USA"
                 />
               </div>
             )}
