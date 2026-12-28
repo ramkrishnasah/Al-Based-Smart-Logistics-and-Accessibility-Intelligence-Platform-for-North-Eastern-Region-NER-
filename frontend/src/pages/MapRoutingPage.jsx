@@ -585,15 +585,39 @@ export default function MapRoutingPage() {
 
         {/* Right Full Interactive Map + Step-by-Step Table */}
         <div className="grid" style={{ alignContent: 'start', gap: 14 }}>
-          <div className="card">
-            <div className="card-header">
-              <div>
-                <div className="card-title"><Compass size={16} color="#0284c7" /> Live North Eastern Region GIS Map ({MAP_THEMES.find((t) => t.id === mapTheme)?.label})</div>
-                <div className="card-sub">
+          <div className="card" style={{ overflow: 'hidden' }}>
+            <div className={`card-header gis-hdr gis-hdr-${mapTheme}`}>
+              <div style={{ position: 'relative', zIndex: 2, minWidth: 0 }}>
+                <div className="card-title gis-hdr-title">
+                  <Compass size={17} />
+                  <span>Live North Eastern Region GIS Map</span>
+                  <span className="gis-hdr-mode-chip">
+                    {MAP_THEMES.find((t) => t.id === mapTheme)?.label}
+                  </span>
+                </div>
+                <div className="card-sub gis-hdr-sub">
                   Drag to pan · Click +/- to zoom · Click any hub to set Origin/Destination · Click any corridor to inspect risk factors
                 </div>
               </div>
-              <span className="badge badge-teal"><Navigation size={11} /> Live Graph</span>
+              <div className="gis-hdr-controls">
+                <div className="gis-hdr-themes" role="group" aria-label="Switch map theme">
+                  {MAP_THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`gis-hdr-theme-btn ${mapTheme === t.id ? 'is-active' : ''}`}
+                      onClick={() => setMapTheme(t.id)}
+                      title={`Switch to ${t.label}`}
+                    >
+                      <span className="gis-hdr-dot" style={{ background: t.id === 'night' ? '#38bdf8' : t.dot }} />
+                      {t.label.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+                <span className="gis-hdr-live">
+                  <i /> <Navigation size={11} /> Live Graph
+                </span>
+              </div>
             </div>
             <NerMap
               network={network}

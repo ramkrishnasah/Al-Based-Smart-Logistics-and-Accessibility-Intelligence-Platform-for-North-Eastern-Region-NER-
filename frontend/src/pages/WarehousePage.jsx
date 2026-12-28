@@ -212,12 +212,39 @@ export default function WarehousePage() {
           </div>
 
           <div className="grid grid-main-side">
-            <div className="card">
-              <div className="card-header">
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div
+                className="card-header"
+                style={{
+                  background: 'linear-gradient(125deg, #1e1b4b 0%, #4338ca 55%, #0e7490 100%)',
+                  color: '#ffffff',
+                  borderBottom: '3px solid #fbbf24',
+                }}
+              >
                 <div>
-                  <div className="card-title"><Warehouse size={16} color="#7c3aed" /> {wh?.name || 'Inventory'}</div>
-                  <div className="card-sub">{wh?.items.length || 0} active SKUs · Capacity {wh?.capacityUnits?.toLocaleString()} units</div>
+                  <div className="card-title" style={{ color: '#ffffff', fontWeight: 800 }}>
+                    <Warehouse size={17} color="#fde047" /> {wh?.name || 'Inventory'}
+                  </div>
+                  <div className="card-sub" style={{ color: 'rgba(224,231,255,0.88)' }}>
+                    {wh?.state ? `${wh.state} · ` : ''}{wh?.items.length || 0} active SKUs · Capacity {wh?.capacityUnits?.toLocaleString()} units
+                  </div>
                 </div>
+                {wh?.id && (
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: 'rgba(255,255,255,0.16)',
+                      border: '1px solid rgba(255,255,255,0.34)',
+                      color: '#fef08a',
+                    }}
+                  >
+                    {wh.id}
+                  </span>
+                )}
               </div>
               <div className="table-wrap">
                 <table className="data-table">
@@ -241,8 +268,76 @@ export default function WarehousePage() {
               </div>
             </div>
 
-            <div className="card" style={{ alignSelf: 'start' }}>
-              <div className="card-header"><div className="card-title">Record Incoming / Outgoing Goods</div></div>
+            <div className="card" style={{ alignSelf: 'start', overflow: 'hidden' }}>
+              <div
+                className="card-header flex-wrap"
+                style={{
+                  background:
+                    form.type === 'incoming'
+                      ? 'linear-gradient(125deg, #052e2b 0%, #0f766e 100%)'
+                      : 'linear-gradient(125deg, #450a0a 0%, #be123c 100%)',
+                  color: '#ffffff',
+                  borderBottom: form.type === 'incoming' ? '3px solid #a3e635' : '3px solid #fde047',
+                  transition: 'background 0.25s ease, border-color 0.25s ease',
+                  gap: 10,
+                }}
+              >
+                <div>
+                  <div className="card-title" style={{ color: '#ffffff', fontWeight: 800 }}>
+                    {form.type === 'incoming'
+                      ? <ArrowDownCircle size={17} color="#bef264" />
+                      : <ArrowUpCircle size={17} color="#fde047" />}
+                    Record Incoming / Outgoing Goods
+                  </div>
+                  <div className="card-sub" style={{ color: 'rgba(241,245,249,0.88)' }}>
+                    {form.type === 'incoming' ? 'Mode: Stock IN (add to depot)' : 'Mode: Dispatch OUT (deduct from depot)'}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    padding: 3,
+                    borderRadius: 999,
+                    background: 'rgba(2,6,23,0.36)',
+                    border: '1px solid rgba(255,255,255,0.24)',
+                    gap: 3,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, type: 'incoming' })}
+                    style={{
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '4px 10px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: form.type === 'incoming' ? '#bef264' : 'transparent',
+                      color: form.type === 'incoming' ? '#052e2b' : '#e2e8f0',
+                    }}
+                  >
+                    IN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, type: 'outgoing' })}
+                    style={{
+                      border: 'none',
+                      borderRadius: 999,
+                      padding: '4px 10px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: form.type === 'outgoing' ? '#fde047' : 'transparent',
+                      color: form.type === 'outgoing' ? '#450a0a' : '#e2e8f0',
+                    }}
+                  >
+                    OUT
+                  </button>
+                </div>
+              </div>
               <form onSubmit={handleStockSubmit} className="card-pad grid" style={{ gap: 11 }}>
                 <div className="flex gap-2">
                   <button type="button" className={`btn btn-sm ${form.type === 'incoming' ? 'btn-primary' : 'btn-outline'}`} style={{ flex: 1 }} onClick={() => setForm({ ...form, type: 'incoming' })}><ArrowDownCircle size={14} /> Incoming</button>

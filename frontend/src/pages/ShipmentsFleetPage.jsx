@@ -36,11 +36,15 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
     setTab(initialTab);
   }, [initialTab]);
   const [shipments, setShipments] = useState([]);
+  const [allShipments, setAllShipments] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [nodes, setNodes] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [deckModal, setDeckModal] = useState(null); // 'vehicles'|'drivers'|'sla'|'eta'|'cost'|null
+  const [activeBox, setActiveBox] = useState('total');
+  const [lastSynced, setLastSynced] = useState('');
 
   const [showCreate, setShowCreate] = useState(false);
   const [showAddVehicle, setShowAddVehicle] = useState(false);
@@ -78,49 +82,19 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
-  // 3D Auto-Rotating KPI Deck (rotates smoothly, then holds for 15s so numbers stay readable + hover 3D tilt stays live)
-  const DECK_HOLD_SEC = 15;
-  const [spinCycle, setSpinCycle] = useState(0);
-  const [isSpinning, setIsSpinning] = useState(true);
-  const [autoSpin, setAutoSpin] = useState(true);
-  const [spinCountdown, setSpinCountdown] = useState(DECK_HOLD_SEC);
-
-  // Release `.is-spinning` right after staggered 3D flip finishes so `:hover` 3D tilt works cleanly
-  useEffect(() => {
-    setIsSpinning(true);
-    const done = setTimeout(() => setIsSpinning(false), 1850);
-    return () => clearTimeout(done);
-  }, [spinCycle]);
-
-  useEffect(() => {
-    if (!autoSpin) return undefined;
-    const t = setInterval(() => {
-      setSpinCountdown((prev) => {
-        if (prev <= 1) {
-          setSpinCycle((c) => c + 1);
-          return DECK_HOLD_SEC;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(t);
-  }, [autoSpin]);
-
-  function replayDeckSpin() {
-    setSpinCycle((c) => c + 1);
-    setSpinCountdown(DECK_HOLD_SEC);
-  }
-
   async function loadAll() {
-    const [sRes, fRes, gRes] = await Promise.all([
+    const [sRes, allRes, fRes, gRes] = await Promise.all([
       api.getShipments(`?status=${statusFilter}&search=${encodeURIComponent(search)}`),
+      api.getShipments('?status=all'),
       api.getFleet(),
       api.getGisNetwork(1),
     ]);
-    setShipments(sRes.shipments);
-    setVehicles(fRes.vehicles);
-    setDrivers(fRes.drivers);
-    setNodes(gRes.nodes);
+    setShipments(sRes.shipments || []);
+    setAllShipments(allRes.shipments || sRes.shipments || []);
+    setVehicles(fRes.vehicles || []);
+    setDrivers(fRes.drivers || []);
+    setNodes(gRes.nodes || []);
+    setLastSynced(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   }
 
   useEffect(() => {
@@ -128,7 +102,7 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
-  useLiveRefresh(() => { loadAll().catch(() => {}); }, 20000);
+  useLiveRefresh(() => { loadAll().catch(() => {}); }, 15000);
 
   async function compareRoutes() {
     const modes = ['safest', 'balanced', 'fastest', 'shortest'];
@@ -221,16 +195,18 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
   }
 
   // Computed 10 Dashboard Widgets
+  // Live fleet-wide stats across ALL shipments (never shrinks when table is filtered)
   const stats = useMemo(() => {
-    const total = shipments.length;
-    const pending = shipments.filter((s) => s.status === 'pending').length;
-    const inTransit = shipments.filter((s) => s.status === 'in_transit').length;
-    const delivered = shipments.filter((s) => s.status === 'delivered').length;
-    const delayed = shipments.filter((s) => s.status === 'delayed').length;
-    const availVeh = vehicles.filter((v) => v.status === 'available').length;
+    const src = allShipments.length ? allShipments : shipments;
+    const total = src.length;
+    const pending = src.filter((s) => s.status === 'pending').length;
+    const inTransit = src.filter((s) => s.status === 'in_transit').length;
+    const delivered = src.filter((s) => s.status === 'delivered').length;
+    const delayed = src.filter((s) => s.status === 'delayed').length;
+    const availVeh = vehicles.filter((v) => v.status === 'available' || v.status === 'idle').length;
     const successRate = total ? Math.round(((delivered + inTransit) / Math.max(1, total - pending)) * 100) : 0;
-    const opEx = shipments.reduce((sum, s) => sum + Math.round((s.weightKg || 1000) * 1.45), 0);
-    const etaList = shipments.filter((s) => Number(s.etaMinutes) > 0);
+    const opEx = src.reduce((sum, s) => sum + Math.round((s.weightKg || 1000) * 1.45), 0);
+    const etaList = src.filter((s) => Number(s.etaMinutes) > 0);
     const avgDeliveryHrs = etaList.length
       ? +(etaList.reduce((sum, s) => sum + Number(s.etaMinutes), 0) / etaList.length / 60).toFixed(1)
       : 0;
@@ -241,98 +217,167 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
       delivered,
       delayed,
       availVeh,
-      driverAvail: drivers.filter((d) => d.active).length,
+      driverAvail: drivers.filter((d) => d.active !== false).length,
       successRate: Math.min(100, successRate),
       avgDeliveryHrs,
       opEx,
+      sourceList: src,
     };
-  }, [shipments, vehicles, drivers]);
+  }, [allShipments, shipments, vehicles, drivers]);
+
+  function exportCostCsv() {
+    const header = 'ID,Title,Origin,Destination,WeightKg,Priority,Status,EstCostINR\n';
+    const rows = stats.sourceList.map((s) => {
+      const cost = Math.round((s.weightKg || 1000) * 1.45);
+      return `${s.id},"${String(s.title || '').replace(/"/g, '""')}",${s.originName || s.origin},${s.destinationName || s.destination},${s.weightKg || 0},${s.priority},${s.status},${cost}`;
+    }).join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ner-freight-cost-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <>
-      {/* 10 Logistics Company Dashboard Widgets — Fresh Boutique Colors + 3D Rotate & Hold Deck */}
-      <div className="grid" style={{ gap: 10 }}>
-        <div className="sf3d-toolbar">
+      {/* 10 Logistics Company Dashboard Widgets — Clean Interactive 2D Fleet Telemetry Deck */}
+      <div className="grid" style={{ gap: 12 }}>
+        <div className="sf2d-toolbar">
           <div className="flex items-center gap-2 flex-wrap">
-            <RotateCw size={15} color="#f472b6" />
-            <strong style={{ fontSize: 13 }}>3D Fleet Telemetry Deck</strong>
-            <span className="text-xs" style={{ color: '#cbd5e1' }}>
-              10 fresh boutique hues · auto-rotates &amp; holds 15s ·{' '}
-              <strong className="mono" style={{ color: '#fde047' }}>
-                {autoSpin ? `Next spin in ${spinCountdown}s` : 'Paused'}
-              </strong>
+            <span className="sf2d-live-badge"><i /> LIVE</span>
+            <strong style={{ fontSize: 13.5, letterSpacing: '-0.01em' }}>Fleet Telemetry Deck</strong>
+            <span className="text-xs" style={{ color: 'rgba(226,232,240,0.82)' }}>
+              All 10 boxes live &amp; interactive · auto-sync 15s{lastSynced ? ` · Synced ${lastSynced}` : ''}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ background: '#ffffff', color: '#1e1b4b', fontWeight: 700, borderRadius: 999, padding: '4px 12px' }}
-              onClick={replayDeckSpin}
+              className="btn btn-sm sf2d-head-btn"
+              onClick={() => loadAll().catch(() => {})}
             >
-              <RotateCw size={12} /> Replay 3D Spin
+              <RotateCw size={12} /> Refresh
             </button>
             <button
               type="button"
-              className="btn btn-sm"
-              style={{
-                background: autoSpin ? '#c026d3' : 'rgba(255,255,255,0.16)',
-                color: '#ffffff',
-                border: '1px solid rgba(255,255,255,0.28)',
-                fontWeight: 700,
-                borderRadius: 999,
-                padding: '4px 12px',
-              }}
-              onClick={() => setAutoSpin((v) => !v)}
+              className="btn btn-sm sf2d-head-btn is-accent"
+              onClick={simulateTick}
             >
-              {autoSpin ? <Pause size={12} /> : <Play size={12} />}
-              {autoSpin ? 'Auto 3D ON' : 'Paused'}
+              <Activity size={12} /> Ping GPS
             </button>
           </div>
         </div>
 
-        <div key={spinCycle} className="sf3d-grid">
+        <div className="sf2d-grid">
           {[
-            { cls: 'sf-bronze', label: 'Total Shipments', val: stats.total, meta: 'All active & completed', icon: Package },
-            { cls: 'sf-pewter', label: 'Pending', val: stats.pending, meta: 'Awaiting dispatch', icon: Hourglass },
-            { cls: 'sf-cerulean', label: 'In-Transit', val: stats.inTransit, meta: 'Live GPS moving', icon: Truck },
-            { cls: 'sf-pistachio', label: 'Delivered', val: stats.delivered, meta: 'Confirmed POD', icon: CheckCircle2 },
-            { cls: 'sf-wine', label: 'Delayed', val: stats.delayed, meta: 'Weather / blockage', icon: ShieldAlert },
-            { cls: 'sf-periwinkle', label: 'Available Vehicles', val: `${stats.availVeh}/${vehicles.length}`, meta: 'Ready for assignment', icon: Route },
-            { cls: 'sf-rosequartz', label: 'Driver Availability', val: stats.driverAvail, meta: 'Active certified drivers', icon: UserCheck },
-            { cls: 'sf-peacock', label: 'Delivery Success', val: `${stats.successRate}%`, meta: 'On-track SLA rate', icon: TrendingUp },
-            { cls: 'sf-champagne', label: 'Avg Delivery Time', val: `${stats.avgDeliveryHrs}h`, meta: 'NER hill/plain blend', icon: Clock },
-            { cls: 'sf-plum', label: 'Operational Cost', val: `₹${(stats.opEx / 1000).toFixed(1)}k`, meta: 'Estimated freight spend', icon: IndianRupee },
-          ].map((card, i) => {
+            {
+              id: 'total', cls: 'sf-bronze', label: 'Total Shipments', val: stats.total,
+              meta: 'Show all orders', pct: Math.min(100, stats.total * 10), icon: Package,
+              onClick: () => { setActiveBox('total'); setTab('shipments'); setStatusFilter('all'); setMsg('Showing all live shipments.'); },
+            },
+            {
+              id: 'pending', cls: 'sf-pewter', label: 'Pending', val: stats.pending,
+              meta: 'Filter awaiting dispatch', pct: stats.total ? Math.round((stats.pending / stats.total) * 100) : 0, icon: Hourglass,
+              onClick: () => { setActiveBox('pending'); setTab('shipments'); setStatusFilter('pending'); setMsg(`Filtered ${stats.pending} pending shipment(s).`); },
+            },
+            {
+              id: 'in_transit', cls: 'sf-cerulean', label: 'In-Transit', val: stats.inTransit,
+              meta: 'Filter live GPS moving', pct: stats.total ? Math.round((stats.inTransit / stats.total) * 100) : 0, icon: Truck,
+              onClick: () => { setActiveBox('in_transit'); setTab('shipments'); setStatusFilter('in_transit'); setMsg(`Filtered ${stats.inTransit} in-transit shipment(s).`); },
+            },
+            {
+              id: 'delivered', cls: 'sf-pistachio', label: 'Delivered', val: stats.delivered,
+              meta: 'Open POD records', pct: stats.total ? Math.round((stats.delivered / stats.total) * 100) : 0, icon: CheckCircle2,
+              onClick: () => { setActiveBox('delivered'); setTab('delivery'); setMsg(`Opened Delivery & POD (${stats.delivered} delivered).`); },
+            },
+            {
+              id: 'delayed', cls: 'sf-wine', label: 'Delayed', val: stats.delayed,
+              meta: 'Filter delayed loads', pct: stats.total ? Math.round((stats.delayed / stats.total) * 100) : 0, icon: ShieldAlert,
+              onClick: () => { setActiveBox('delayed'); setTab('shipments'); setStatusFilter('delayed'); setMsg(`Filtered ${stats.delayed} delayed shipment(s).`); },
+            },
+            {
+              id: 'vehicles', cls: 'sf-periwinkle', label: 'Available Vehicles', val: `${stats.availVeh}/${vehicles.length}`,
+              meta: 'Inspect live fleet', pct: vehicles.length ? Math.round((stats.availVeh / vehicles.length) * 100) : 0, icon: Route,
+              onClick: () => { setActiveBox('vehicles'); setDeckModal('vehicles'); },
+            },
+            {
+              id: 'drivers', cls: 'sf-rosequartz', label: 'Driver Availability', val: stats.driverAvail,
+              meta: 'View live driver roster', pct: drivers.length ? Math.min(100, Math.round((stats.driverAvail / drivers.length) * 100)) : 0, icon: UserCheck,
+              onClick: () => { setActiveBox('drivers'); setDeckModal('drivers'); },
+            },
+            {
+              id: 'sla', cls: 'sf-peacock', label: 'Delivery Success', val: `${stats.successRate}%`,
+              meta: 'Open SLA breakdown', pct: stats.successRate, icon: TrendingUp,
+              onClick: () => { setActiveBox('sla'); setDeckModal('sla'); },
+            },
+            {
+              id: 'eta', cls: 'sf-champagne', label: 'Avg Delivery Time', val: `${stats.avgDeliveryHrs}h`,
+              meta: 'Inspect ETA by order', pct: Math.min(100, Math.round((stats.avgDeliveryHrs / 24) * 100)), icon: Clock,
+              onClick: () => { setActiveBox('eta'); setDeckModal('eta'); },
+            },
+            {
+              id: 'cost', cls: 'sf-plum', label: 'Operational Cost', val: `₹${(stats.opEx / 1000).toFixed(1)}k`,
+              meta: 'View freight cost sheet', pct: Math.min(100, Math.round((stats.opEx / 100000) * 100)), icon: IndianRupee,
+              onClick: () => { setActiveBox('cost'); setDeckModal('cost'); },
+            },
+          ].map((card) => {
             const Icon = card.icon;
+            const isSel = activeBox === card.id;
             return (
-              <div key={card.label} className="sf3d-wrap">
-                <div
-                  className={`sf3d-card ${card.cls} ${isSpinning ? 'is-spinning' : ''}`}
-                  style={{ '--sf-delay': `${i * 75}ms` }}
-                >
-                  <span className="sf3d-gloss" aria-hidden="true" />
-                  <div className="sf3d-head">
-                    <span className="sf3d-label">{card.label}</span>
-                    <span className="sf3d-icon"><Icon size={15} strokeWidth={2.3} /></span>
-                  </div>
-                  <div className="sf3d-val">{card.val}</div>
-                  <div className="sf3d-meta">{card.meta}</div>
+              <button
+                key={card.id}
+                type="button"
+                className={`sf2d-card ${card.cls}`}
+                style={isSel ? { boxShadow: '0 0 0 2px var(--sf-solid), 0 12px 24px -10px var(--sf-glow)' } : undefined}
+                onClick={card.onClick}
+              >
+                <div className="sf2d-head">
+                  <span className="sf2d-label">{card.label}</span>
+                  <span className="sf2d-icon"><Icon size={15} strokeWidth={2.2} /></span>
                 </div>
-              </div>
+                <div className="sf2d-val">{card.val}</div>
+                <div className="sf2d-bar">
+                  <span style={{ width: `${Math.max(8, Math.min(100, card.pct || 0))}%` }} />
+                </div>
+                <div className="sf2d-meta">
+                  <span>{card.meta}</span>
+                  <em>{isSel ? '✓' : '→'}</em>
+                </div>
+              </button>
             );
           })}
         </div>
       </div>
 
-      {/* Navigation Tabs + Actions */}
+      {/* Interactive Colored Navigation Tabs + Actions */}
       <div className="flex justify-between items-center flex-wrap gap-3">
-        <div className="tabs">
-          <button className={`tab-btn ${tab === 'shipments' ? 'active' : ''}`} onClick={() => setTab('shipments')}>Shipments</button>
-          <button className={`tab-btn ${tab === 'routes' ? 'active' : ''}`} onClick={() => setTab('routes')}><Route size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Route Planner</button>
-          <button className={`tab-btn ${tab === 'fleet' ? 'active' : ''}`} onClick={() => setTab('fleet')}><Activity size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Fleet & Docs</button>
-          <button className={`tab-btn ${tab === 'delivery' ? 'active' : ''}`} onClick={() => setTab('delivery')}><ClipboardCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Delivery & POD</button>
-          <button className={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onClick={() => setTab('analytics')}><BarChart3 size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Analytics</button>
+        <div className="sf-tabs-row" role="tablist" aria-label="Logistics sections">
+          {[
+            { id: 'shipments', label: 'Shipments', Icon: Package, badge: stats.total, cls: 'is-indigo' },
+            { id: 'routes', label: 'Route Planner', Icon: Route, badge: '4', cls: 'is-teal' },
+            { id: 'fleet', label: 'Fleet & Docs', Icon: Activity, badge: vehicles.length, cls: 'is-blue' },
+            { id: 'delivery', label: 'Delivery & POD', Icon: ClipboardCheck, badge: stats.delivered, cls: 'is-emerald' },
+            { id: 'analytics', label: 'Analytics', Icon: BarChart3, badge: 'Live', cls: 'is-plum' },
+          ].map((t) => {
+            const Icon = t.Icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`sf-tab-pill ${t.cls} ${active ? 'is-active' : ''}`}
+                onClick={() => setTab(t.id)}
+              >
+                <Icon size={14} />
+                <span>{t.label}</span>
+                <em className="sf-tab-badge">{t.badge}</em>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex gap-2 flex-wrap">
@@ -395,11 +440,18 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
 
       {/* B. Route Planning Comparison */}
       {tab === 'routes' && (
-        <div className="card">
-          <div className="card-header flex-wrap">
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div
+            className="card-header flex-wrap"
+            style={{
+              background: 'linear-gradient(125deg, #063b47 0%, #0e7490 65%, #0284c7 100%)',
+              color: '#ffffff',
+              borderBottom: '3px solid #fbbf24',
+            }}
+          >
             <div>
-              <div className="card-title"><Route size={16} color="#0f766e" /> Multi-Option Route & Cost Comparison</div>
-              <div className="card-sub">Compare distance, AI ETA, estimated INR cost, and corridor risk</div>
+              <div className="card-title" style={{ color: '#ffffff' }}><Route size={16} color="#fde047" /> Multi-Option Route &amp; Cost Comparison</div>
+              <div className="card-sub" style={{ color: 'rgba(224,242,254,0.88)' }}>Compare distance, AI ETA, estimated INR cost, and corridor risk</div>
             </div>
             <div className="flex gap-2 flex-wrap">
               <select className="select" style={{ width: 170 }} value={rpFrom} onChange={(e) => setRpFrom(e.target.value)}>{nodes.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
@@ -432,8 +484,17 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
 
       {/* C. Fleet & Documents */}
       {tab === 'fleet' && (
-        <div className="card">
-          <div className="card-header"><div className="card-title"><Truck size={16} color="#0284c7" /> Fleet Register, Documents, Maintenance & Anomaly Flags</div></div>
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div
+            className="card-header"
+            style={{
+              background: 'linear-gradient(125deg, #0f2147 0%, #1d4ed8 100%)',
+              color: '#ffffff',
+              borderBottom: '3px solid #38bdf8',
+            }}
+          >
+            <div className="card-title" style={{ color: '#ffffff' }}><Truck size={16} color="#7dd3fc" /> Fleet Register, Documents, Maintenance &amp; Anomaly Flags</div>
+          </div>
           <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Vehicle</th><th>Driver</th><th>Status</th><th>Fuel</th><th>Next Service</th><th>Docs</th><th>AI Anomaly</th></tr></thead>
@@ -461,8 +522,17 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
 
       {/* D. Delivery & Proof of Delivery */}
       {tab === 'delivery' && (
-        <div className="card">
-          <div className="card-header"><div className="card-title"><ClipboardCheck size={16} color="#16a34a" /> Delivery Progress, Failed Deliveries & Proof of Delivery (POD)</div></div>
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div
+            className="card-header"
+            style={{
+              background: 'linear-gradient(125deg, #063729 0%, #047857 100%)',
+              color: '#ffffff',
+              borderBottom: '3px solid #a3e635',
+            }}
+          >
+            <div className="card-title" style={{ color: '#ffffff' }}><ClipboardCheck size={16} color="#bef264" /> Delivery Progress, Failed Deliveries &amp; Proof of Delivery (POD)</div>
+          </div>
           <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>Shipment</th><th>Recipient</th><th>Status</th><th>POD Record</th><th>Action</th></tr></thead>
@@ -489,8 +559,17 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
       {/* E. Analytics */}
       {tab === 'analytics' && (
         <div className="grid grid-2">
-          <div className="card">
-            <div className="card-header"><div className="card-title">Fleet Fuel Reserve & Utilization (%)</div></div>
+          <div className="card" style={{ overflow: 'hidden' }}>
+            <div
+              className="card-header"
+              style={{
+                background: 'linear-gradient(125deg, #3d1414 0%, #b45309 100%)',
+                color: '#ffffff',
+                borderBottom: '3px solid #fde047',
+              }}
+            >
+              <div className="card-title" style={{ color: '#ffffff' }}><Activity size={16} color="#fde047" /> Fleet Fuel Reserve &amp; Utilization (%)</div>
+            </div>
             <div className="card-pad">
               <BarChart
                 data={vehicles.slice(0, 7).map((v) => ({ label: v.id, value: v.fuelPct }))}
@@ -498,8 +577,17 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
               />
             </div>
           </div>
-          <div className="card">
-            <div className="card-header"><div className="card-title">Shipment Weight by Order (x100 kg)</div></div>
+          <div className="card" style={{ overflow: 'hidden' }}>
+            <div
+              className="card-header"
+              style={{
+                background: 'linear-gradient(125deg, #2a1242 0%, #6d28d9 100%)',
+                color: '#ffffff',
+                borderBottom: '3px solid #fb7185',
+              }}
+            >
+              <div className="card-title" style={{ color: '#ffffff' }}><BarChart3 size={16} color="#fda4af" /> Shipment Weight by Order (x100 kg)</div>
+            </div>
             <div className="card-pad">
               <BarChart
                 data={shipments.slice(0, 7).map((s) => ({ label: s.id.replace('SHP-', '#'), value: Math.round(s.weightKg / 100) }))}
@@ -574,6 +662,129 @@ export default function ShipmentsFleetPage({ initialTab = 'shipments' }) {
               <div className="field"><label>Delivery Notes / Customer Feedback</label><textarea className="textarea" value={podForm.notes} onChange={(e) => setPodForm({ ...podForm, notes: e.target.value })} /></div>
               <div className="flex justify-between gap-2"><button type="button" className="btn btn-outline" onClick={() => setPodTarget(null)}>Cancel</button><button type="submit" className="btn btn-primary">Submit POD</button></div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Live Telemetry Drill-Down Modals (Vehicles / Drivers / SLA / ETA / Cost) */}
+      {deckModal && (
+        <div className="modal-backdrop" style={{ zIndex: 150 }} onClick={() => setDeckModal(null)}>
+          <div className="modal-box" style={{ maxWidth: 680, maxHeight: '84vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div
+              className="card-header"
+              style={{
+                color: '#fff',
+                borderBottom: '3px solid #fde047',
+                background:
+                  deckModal === 'vehicles' ? 'linear-gradient(125deg, #1e1b4b, #4338ca)'
+                  : deckModal === 'drivers' ? 'linear-gradient(125deg, #500724, #be185d)'
+                  : deckModal === 'sla' ? 'linear-gradient(125deg, #052e2b, #0f766e)'
+                  : deckModal === 'eta' ? 'linear-gradient(125deg, #422006, #a16207)'
+                  : 'linear-gradient(125deg, #2e1065, #6d28d9)',
+              }}
+            >
+              <div className="card-title" style={{ color: '#fff' }}>
+                {deckModal === 'vehicles' && <><Truck size={16} /> Live Vehicles Status ({stats.availVeh}/{vehicles.length} Available)</>}
+                {deckModal === 'drivers' && <><UserCheck size={16} /> Certified Driver Availability ({stats.driverAvail} Active)</>}
+                {deckModal === 'sla' && <><TrendingUp size={16} /> Delivery Success &amp; SLA Breakdown ({stats.successRate}%)</>}
+                {deckModal === 'eta' && <><Clock size={16} /> Avg Delivery Time &amp; ETA by Order ({stats.avgDeliveryHrs}h avg)</>}
+                {deckModal === 'cost' && <><IndianRupee size={16} /> Operational Freight Cost Breakdown (₹{stats.opEx.toLocaleString()})</>}
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fff' }} onClick={() => setDeckModal(null)}><X size={16} /></button>
+            </div>
+
+            <div className="card-pad" style={{ overflowY: 'auto', flex: 1, display: 'grid', gap: 10 }}>
+              {deckModal === 'vehicles' && vehicles.map((v) => (
+                <div key={v.id} style={{ padding: 11, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong className="mono">{v.regNo}</strong> <span className="text-xs muted">· {v.type}</span>
+                    <div className="text-xs muted">Driver: {v.driverName} · Fuel {v.fuelPct}% · Speed {v.speedKmh} km/h</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`badge ${v.status === 'in_transit' ? 'badge-blue' : v.status === 'available' || v.status === 'idle' ? 'badge-green' : 'badge-amber'}`}>
+                      {String(v.status).replace('_', ' ')}
+                    </span>
+                  </div>
+                </div>
+              ))}
+
+              {deckModal === 'drivers' && drivers.map((d) => {
+                const veh = vehicles.find((v) => v.driverId === d.id || v.driverName === d.name);
+                return (
+                  <div key={d.id || d.email} style={{ padding: 11, borderRadius: 10, border: '1px solid #fbcfe8', background: '#fdf2f8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div>
+                      <strong>{d.name}</strong> <span className="text-xs muted">· {d.state || 'NER'}</span>
+                      <div className="text-xs muted">{d.email}{veh ? ` · Vehicle ${veh.regNo}` : ' · Unassigned'}</div>
+                    </div>
+                    <span className={`badge ${d.active !== false ? 'badge-green' : 'badge-red'}`}>
+                      {d.active !== false ? 'Active / Ready' : 'Offline'}
+                    </span>
+                  </div>
+                );
+              })}
+
+              {deckModal === 'sla' && (
+                <>
+                  {[
+                    ['Delivered (POD confirmed)', stats.delivered, '#16a34a'],
+                    ['In-Transit (On track)', stats.inTransit, '#0284c7'],
+                    ['Delayed (Risk / blockage)', stats.delayed, '#e11d48'],
+                    ['Pending (Awaiting dispatch)', stats.pending, '#64748b'],
+                  ].map(([lbl, cnt, col]) => {
+                    const pct = stats.total ? Math.round((cnt / stats.total) * 100) : 0;
+                    return (
+                      <div key={lbl} style={{ padding: 11, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                        <div className="flex justify-between items-center text-sm" style={{ marginBottom: 6 }}>
+                          <strong>{lbl}</strong>
+                          <span className="mono" style={{ fontWeight: 800, color: col }}>{cnt} ({pct}%)</span>
+                        </div>
+                        <div className="progress-track"><div className="progress-fill" style={{ width: `${pct}%`, background: col }} /></div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
+              {deckModal === 'eta' && [...stats.sourceList]
+                .sort((a, b) => Number(b.etaMinutes || 0) - Number(a.etaMinutes || 0))
+                .map((s) => {
+                  const hrs = s.etaMinutes ? (Number(s.etaMinutes) / 60).toFixed(1) : '—';
+                  return (
+                    <div key={s.id} style={{ padding: 10, borderRadius: 10, border: '1px solid #fde68a', background: '#fefce8', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <div>
+                        <strong className="mono">{s.id}</strong> · {s.title}
+                        <div className="text-xs muted">{s.originName || s.origin} → {s.destinationName || s.destination} · {s.status}</div>
+                      </div>
+                      <strong className="mono" style={{ color: '#a16207', fontSize: 15 }}>{hrs === '—' ? '—' : `${hrs}h`}</strong>
+                    </div>
+                  );
+                })}
+
+              {deckModal === 'cost' && [...stats.sourceList]
+                .sort((a, b) => (b.weightKg || 1000) - (a.weightKg || 1000))
+                .map((s) => {
+                  const cost = Math.round((s.weightKg || 1000) * 1.45);
+                  return (
+                    <div key={s.id} style={{ padding: 10, borderRadius: 10, border: '1px solid #ddd6fe', background: '#f5f3ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <div>
+                        <strong className="mono">{s.id}</strong> · {s.title}
+                        <div className="text-xs muted">{(s.weightKg || 0).toLocaleString()} kg · Priority: {s.priority}</div>
+                      </div>
+                      <strong className="mono" style={{ color: '#6d28d9', fontSize: 15 }}>₹{cost.toLocaleString()}</strong>
+                    </div>
+                  );
+                })}
+            </div>
+
+            <div className="flex justify-end gap-2" style={{ padding: '12px 16px', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+              {deckModal === 'cost' && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={exportCostCsv}><Download size={13} /> Export Cost CSV</button>
+              )}
+              {deckModal === 'vehicles' && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => { setDeckModal(null); setTab('fleet'); }}>Open Fleet &amp; Docs →</button>
+              )}
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setDeckModal(null)}>Close</button>
+            </div>
           </div>
         </div>
       )}

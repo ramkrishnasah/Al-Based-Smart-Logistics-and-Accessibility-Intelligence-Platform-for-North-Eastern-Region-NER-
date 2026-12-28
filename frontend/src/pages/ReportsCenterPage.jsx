@@ -1,20 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
   Download,
+  Eye,
   FileJson,
   FileSpreadsheet,
   FileText,
   Mail,
   MessageSquare,
   Printer,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Smartphone,
+  Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 
 const REPORTS = [
   { key: 'regional', title: 'Regional Logistics Report', desc: 'Overall NER logistics KPIs & performance', color: '#0f766e', geo: true },
@@ -53,25 +59,44 @@ export default function ReportsCenterPage() {
   const [channels, setChannels] = useState({ inApp: true, email: true, sms: true, push: false });
   const [sentFeed, setSentFeed] = useState([]);
   const [toast, setToast] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState('');
 
-  async function loadAll() {
-    const [ov, acc, shp, flt, wh, emg, dmd, rpt] = await Promise.all([
-      api.getOverview(1),
-      api.getAccessibility('All'),
-      api.getShipments('?status=all'),
-      api.getFleet(),
-      api.getWarehouses(),
-      api.getEmergencies(),
-      api.getDemandForecast('All'),
-      api.getReports(),
-    ]);
-    setDatasets({ ov, acc, shp, flt, wh, emg, dmd, rpt });
-    setFieldReports(rpt.reports || []);
-  }
+  // Interactive filters & preview
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportFilter, setReportFilter] = useState('all'); // all | geo | ops
+  const [previewRep, setPreviewRep] = useState(null);
+  const [fieldFilter, setFieldFilter] = useState('all'); // all | unverified | verified | resolved | critical
+  const [fieldSearch, setFieldSearch] = useState('');
+
+  const loadAll = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [ov, acc, shp, flt, wh, emg, dmd, rpt] = await Promise.all([
+        api.getOverview(1),
+        api.getAccessibility('All'),
+        api.getShipments('?status=all'),
+        api.getFleet(),
+        api.getWarehouses(),
+        api.getEmergencies(),
+        api.getDemandForecast('All'),
+        api.getReports(),
+      ]);
+      setDatasets({ ov, acc, shp, flt, wh, emg, dmd, rpt });
+      setFieldReports(rpt.reports || []);
+      setSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadAll().catch(console.error);
-  }, []);
+    loadAll();
+  }, [loadAll]);
+
+  useLiveRefresh(loadAll, 20000);
 
   const flash = (msg) => {
     setToast(msg);
@@ -189,21 +214,138 @@ export default function ReportsCenterPage() {
     loadAll();
   }
 
+  const filteredReports = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return REPORTS.filter((rep) => {
+      const okType =
+        reportFilter === 'all' || (reportFilter === 'geo' && rep.geo) || (reportFilter === 'ops' && !rep.geo);
+      const okQ = !q || rep.title.toLowerCase().includes(q) || rep.desc.toLowerCase().includes(q);
+      return okType && okQ;
+    });
+  }, [reportSearch, reportFilter]);
+
+  const fieldCounts = useMemo(() => ({
+    all: fieldReports.length,
+    unverified: fieldReports.filter((r) => !r.verified && r.status !== 'resolved').length,
+    verified: fieldReports.filter((r) => r.verified && r.status !== 'resolved').length,
+    resolved: fieldReports.filter((r) => r.status === 'resolved').length,
+    critical: fieldReports.filter((r) => r.severity === 'critical').length,
+  }), [fieldReports]);
+
+  const filteredFieldReports = useMemo(() => {
+    const q = fieldSearch.trim().toLowerCase();
+    return fieldReports.filter((r) => {
+      const okF =
+        fieldFilter === 'all' ||
+        (fieldFilter === 'unverified' && !r.verified && r.status !== 'resolved') ||
+        (fieldFilter === 'verified' && r.verified && r.status !== 'resolved') ||
+        (fieldFilter === 'resolved' && r.status === 'resolved') ||
+        (fieldFilter === 'critical' && r.severity === 'critical');
+      const okQ =
+        !q ||
+        (r.location || '').toLowerCase().includes(q) ||
+        (r.state || '').toLowerCase().includes(q) ||
+        (r.description || '').toLowerCase().includes(q) ||
+        (r.id || '').toLowerCase().includes(q);
+      return okF && okQ;
+    });
+  }, [fieldReports, fieldFilter, fieldSearch]);
+
+  const previewRows = previewRep ? getRowsForReport(previewRep.key) : [];
+  const previewCols = previewRows.length ? Object.keys(previewRows[0]) : [];
+  const canVerify = ['gov_authority', 'emergency_team', 'admin'].includes(user?.role);
+
   return (
-    <>
-      <div className="flex justify-between items-center flex-wrap gap-3">
-        <div className="tabs">
-          <button className={`tab-btn ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTab('reports')}>
-            <FileText size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} /> 12 Reports & Exports
-          </button>
-          <button className={`tab-btn ${tab === 'notifications' ? 'active' : ''}`} onClick={() => setTab('notifications')}>
-            <Bell size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} /> 11 Notification Types
-          </button>
-          <button className={`tab-btn ${tab === 'field' ? 'active' : ''}`} onClick={() => setTab('field')}>
-            <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Field Road Reports ({fieldReports.length})
-          </button>
+    <div className="grid" style={{ gap: 16 }}>
+      {/* Executive Interactive Header */}
+      <div
+        className="card"
+        style={{
+          overflow: 'hidden',
+          background: 'linear-gradient(125deg, #0b1930 0%, #1e3a8a 48%, #0f766e 100%)',
+          color: '#ffffff',
+          border: '1px solid rgba(56,189,248,0.35)',
+          borderBottom: '3px solid #fbbf24',
+          boxShadow: '0 16px 36px -16px rgba(11,25,48,0.52)',
+        }}
+      >
+        <div className="card-pad flex justify-between items-start flex-wrap gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs" style={{ color: '#99f6e4', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              <ShieldCheck size={14} /> Live Reports &amp; Verification Desk
+            </div>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: '4px 0 3px', color: '#ffffff' }}>
+              Reports &amp; Road Condition Verification
+            </h2>
+            <div className="text-xs" style={{ color: 'rgba(226,232,240,0.88)' }}>
+              Export live MongoDB Atlas datasets (PDF · Excel · CSV · GeoJSON) or verify road blockage reports{syncedAt ? ` · Synced ${syncedAt}` : ''}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setTab('reports')}
+              style={{
+                padding: '7px 13px', borderRadius: 12, cursor: 'pointer', textAlign: 'center',
+                background: tab === 'reports' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)',
+                border: tab === 'reports' ? '1.5px solid #fde047' : '1px solid rgba(255,255,255,0.22)',
+                color: '#fff',
+              }}
+            >
+              <strong style={{ display: 'block', fontSize: 16, color: '#fde047' }}>{REPORTS.length}</strong>
+              <span style={{ fontSize: 10 }}>Reports</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('field')}
+              style={{
+                padding: '7px 13px', borderRadius: 12, cursor: 'pointer', textAlign: 'center',
+                background: tab === 'field' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)',
+                border: tab === 'field' ? '1.5px solid #fb7185' : '1px solid rgba(255,255,255,0.22)',
+                color: '#fff',
+              }}
+            >
+              <strong style={{ display: 'block', fontSize: 16, color: '#fda4af' }}>{fieldCounts.unverified}</strong>
+              <span style={{ fontSize: 10 }}>Unverified</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ background: 'rgba(255,255,255,0.14)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 999, fontWeight: 700 }}
+              onClick={loadAll}
+              disabled={refreshing}
+            >
+              <RefreshCw size={13} className={refreshing ? 'hl-spin' : ''} /> {refreshing ? 'Syncing…' : 'Refresh'}
+            </button>
+          </div>
         </div>
-        <span className="badge badge-teal">PDF · Excel · CSV · GeoJSON</span>
+
+        <div className="flex justify-between items-center flex-wrap gap-2" style={{ padding: '10px 20px', background: 'rgba(4,14,28,0.38)', borderTop: '1px solid rgba(255,255,255,0.14)' }}>
+          <div className="flex gap-2 flex-wrap">
+            {[
+              ['reports', `12 Reports & Exports`, FileText],
+              ['notifications', `11 Notification Types`, Bell],
+              ['field', `Field Road Reports (${fieldReports.length})`, ShieldCheck],
+            ].map(([k, label, Icon]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTab(k)}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '6px 13px', borderRadius: 999, fontSize: 12.2, fontWeight: 700, cursor: 'pointer',
+                  border: tab === k ? 'none' : '1px solid rgba(255,255,255,0.22)',
+                  background: tab === k ? 'linear-gradient(135deg, #2dd4bf 0%, #38bdf8 100%)' : 'transparent',
+                  color: tab === k ? '#031122' : '#e2e8f0',
+                }}
+              >
+                <Icon size={13} /> {label}
+              </button>
+            ))}
+          </div>
+          <span className="mono" style={{ fontSize: 11, fontWeight: 700, color: '#99f6e4' }}>PDF · Excel · CSV · GeoJSON</span>
+        </div>
       </div>
 
       {toast && (
@@ -212,44 +354,94 @@ export default function ReportsCenterPage() {
         </div>
       )}
 
-      {/* TAB 1: 12 Reports & Export Formats */}
+      {/* TAB 1: 12 Reports & Interactive Preview + Export */}
       {tab === 'reports' && (
-        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14 }}>
-          {REPORTS.map((rep) => (
-            <div
-              key={rep.key}
-              className="card card-pad"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 12,
-                borderTop: `3px solid ${rep.color}`,
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{rep.title}</div>
-                <div className="text-xs muted" style={{ marginTop: 4 }}>{rep.desc}</div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'csv')}>
-                  <Download size={12} /> CSV
-                </button>
-                <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'excel')}>
-                  <FileSpreadsheet size={12} /> Excel
-                </button>
-                <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'pdf')}>
-                  <Printer size={12} /> PDF
-                </button>
-                {rep.geo && (
-                  <button className="btn btn-primary btn-sm" onClick={() => exportReport(rep, 'geojson')}>
-                    <FileJson size={12} /> GeoJSON
-                  </button>
-                )}
-              </div>
+        <>
+          <div className="card card-pad flex justify-between items-center flex-wrap gap-3">
+            <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+              <input
+                className="input"
+                style={{ paddingLeft: 31, height: 36, fontSize: 13 }}
+                value={reportSearch}
+                onChange={(e) => setReportSearch(e.target.value)}
+                placeholder="Search report title or description..."
+              />
             </div>
-          ))}
-        </div>
+            <div className="flex gap-2 flex-wrap">
+              {[
+                ['all', `All (${REPORTS.length})`],
+                ['geo', `GIS / GeoJSON (${REPORTS.filter((r) => r.geo).length})`],
+                ['ops', `Operations (${REPORTS.filter((r) => !r.geo).length})`],
+              ].map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`btn btn-sm ${reportFilter === k ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setReportFilter(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(295px, 1fr))', gap: 14 }}>
+            {filteredReports.map((rep) => {
+              const rowCount = getRowsForReport(rep.key).length;
+              return (
+                <div
+                  key={rep.key}
+                  className="card card-pad"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    borderTop: `4px solid ${rep.color}`,
+                    background: `linear-gradient(160deg, ${rep.color}0d 0%, #ffffff 52%)`,
+                    transition: 'transform 0.16s ease, box-shadow 0.18s ease',
+                  }}
+                >
+                  <div>
+                    <div className="flex justify-between items-start gap-2">
+                      <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{rep.title}</div>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999,
+                          background: `${rep.color}1a`, color: rep.color, flexShrink: 0,
+                        }}
+                      >
+                        {datasets ? `${rowCount} rows` : '—'}
+                      </span>
+                    </div>
+                    <div className="text-xs muted" style={{ marginTop: 4 }}>{rep.desc}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn btn-outline btn-sm" onClick={() => setPreviewRep(rep)}>
+                      <Eye size={12} /> Preview
+                    </button>
+                    <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'csv')}>
+                      <Download size={12} /> CSV
+                    </button>
+                    <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'excel')}>
+                      <FileSpreadsheet size={12} /> Excel
+                    </button>
+                    <button className="btn btn-outline btn-sm" onClick={() => exportReport(rep, 'pdf')}>
+                      <Printer size={12} /> PDF
+                    </button>
+                    {rep.geo && (
+                      <button className="btn btn-primary btn-sm" style={{ background: rep.color, borderColor: rep.color }} onClick={() => exportReport(rep, 'geojson')}>
+                        <FileJson size={12} /> GeoJSON
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* TAB 2: 11 Real-Time Notification Types & 4 Channels */}
@@ -279,8 +471,10 @@ export default function ReportsCenterPage() {
           </div>
 
           <div className="grid grid-main-side">
-            <div className="card">
-              <div className="card-header"><div className="card-title"><Bell size={16} color="#ea580c" /> All 11 Real-Time Notification Types</div></div>
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div className="card-header" style={{ background: 'linear-gradient(125deg, #3b173c 0%, #c2410c 100%)', color: '#fff', borderBottom: '3px solid #fde047' }}>
+                <div className="card-title" style={{ color: '#fff' }}><Bell size={16} color="#fde047" /> All 11 Real-Time Notification Types</div>
+              </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead><tr><th>Notification</th><th>Recipient</th><th>Sample Alert</th><th>Test Live</th></tr></thead>
@@ -302,8 +496,15 @@ export default function ReportsCenterPage() {
               </div>
             </div>
 
-            <div className="card" style={{ alignSelf: 'start' }}>
-              <div className="card-header"><div className="card-title">Live Dispatched Feed ({sentFeed.length})</div></div>
+            <div className="card" style={{ alignSelf: 'start', overflow: 'hidden' }}>
+              <div className="card-header" style={{ background: 'linear-gradient(125deg, #052e2b 0%, #0f766e 100%)', color: '#fff', borderBottom: '3px solid #5eead4' }}>
+                <div className="card-title" style={{ color: '#fff' }}>Live Dispatched Feed ({sentFeed.length})</div>
+                {sentFeed.length > 0 && (
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#99f6e4' }} onClick={() => setSentFeed([])}>
+                    <Trash2 size={13} /> Clear
+                  </button>
+                )}
+              </div>
               <div className="card-pad grid" style={{ gap: 9, maxHeight: 480, overflowY: 'auto' }}>
                 {sentFeed.length === 0 ? (
                   <div className="text-xs muted">Click any <strong>Trigger</strong> button on the left to dispatch a real-time example notification.</div>
@@ -328,20 +529,57 @@ export default function ReportsCenterPage() {
         </>
       )}
 
-      {/* TAB 3: Existing Field Road Reports */}
+      {/* TAB 3: Interactive Field Road Reports & Verification */}
       {tab === 'field' && (
-        <div className="card">
-          <div className="card-header">
+        <div className="card" style={{ overflow: 'hidden' }}>
+          <div className="card-header" style={{ background: 'linear-gradient(125deg, #0c4a6e 0%, #0369a1 65%, #0e7490 100%)', color: '#fff', borderBottom: '3px solid #fde047' }}>
             <div>
-              <div className="card-title"><ShieldCheck size={16} color="#0284c7" /> Field & Citizen Road Blockage Reports</div>
-              <div className="card-sub">Verifying or clearing a report updates live routing immediately</div>
+              <div className="card-title" style={{ color: '#fff' }}><ShieldCheck size={17} color="#fde047" /> Field &amp; Citizen Road Blockage Reports</div>
+              <div className="card-sub" style={{ color: 'rgba(224,242,254,0.88)' }}>Verifying or clearing a report updates live routing immediately</div>
+            </div>
+            <span className="mono" style={{ fontSize: 11.5, fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,0.16)', color: '#fef08a' }}>
+              {filteredFieldReports.length} shown
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center flex-wrap gap-3" style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+            <div style={{ position: 'relative', flex: 1, minWidth: 210 }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
+              <input
+                className="input"
+                style={{ paddingLeft: 31, height: 34, fontSize: 13 }}
+                value={fieldSearch}
+                onChange={(e) => setFieldSearch(e.target.value)}
+                placeholder="Search ID, location, state, or description..."
+              />
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              {[
+                ['all', `All (${fieldCounts.all})`],
+                ['unverified', `Unverified (${fieldCounts.unverified})`],
+                ['verified', `Verified (${fieldCounts.verified})`],
+                ['resolved', `Cleared (${fieldCounts.resolved})`],
+                ['critical', `Critical (${fieldCounts.critical})`],
+              ].map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`btn btn-sm ${fieldFilter === k ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setFieldFilter(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
+
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>ID</th><th>Location & Issue</th><th>Severity</th><th>Status</th><th>Reported By</th><th>Action</th></tr></thead>
+              <thead><tr><th>ID</th><th>Location &amp; Issue</th><th>Severity</th><th>Status</th><th>Reported By</th><th>Action</th></tr></thead>
               <tbody>
-                {fieldReports.map((r) => (
+                {filteredFieldReports.length === 0 ? (
+                  <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 24 }}>No road reports match the selected filter.</td></tr>
+                ) : filteredFieldReports.map((r) => (
                   <tr key={r.id}>
                     <td className="mono"><strong>{r.id}</strong></td>
                     <td><strong>{r.location}</strong> <span className="muted text-xs">({r.state})</span><div className="text-xs muted">{r.description}</div></td>
@@ -349,13 +587,17 @@ export default function ReportsCenterPage() {
                     <td><span className={`badge ${r.status === 'resolved' ? 'badge-green' : r.verified ? 'badge-red' : 'badge-amber'}`}>{r.status === 'resolved' ? 'Cleared' : r.verified ? 'Verified' : 'Unverified'}</span></td>
                     <td className="text-xs muted">{r.reportedBy}</td>
                     <td>
-                      {r.status !== 'resolved' && (
+                      {canVerify && r.status !== 'resolved' ? (
                         <div className="flex gap-2">
-                          {!r.verified && <button className="btn btn-outline btn-sm" onClick={() => verifyFieldReport(r.id, { verified: true }, `Verified ${r.id}`)}>Verify</button>}
-                          <button className="btn btn-primary btn-sm" onClick={() => verifyFieldReport(r.id, { status: 'resolved', updateEdgeStatus: 'clear' }, `Cleared ${r.id}`)}>
+                          {!r.verified && (
+                            <button className="btn btn-outline btn-sm" onClick={() => verifyFieldReport(r.id, { verified: true }, `Verified ${r.id}`)}>Verify</button>
+                          )}
+                          <button className="btn btn-primary btn-sm" onClick={() => verifyFieldReport(r.id, { status: 'resolved', updateEdgeStatus: 'clear' }, `Cleared ${r.id} & reopened corridor.`)}>
                             <CheckCircle2 size={13} /> Clear
                           </button>
                         </div>
+                      ) : (
+                        <span className="text-xs muted">{r.status === 'resolved' ? 'Done' : 'View only'}</span>
                       )}
                     </td>
                   </tr>
@@ -365,6 +607,44 @@ export default function ReportsCenterPage() {
           </div>
         </div>
       )}
-    </>
+
+      {/* Live Report Preview Modal */}
+      {previewRep && (
+        <div className="modal-backdrop" style={{ zIndex: 150 }} onClick={() => setPreviewRep(null)}>
+          <div className="modal-box" style={{ maxWidth: 860, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div className="card-header" style={{ background: `linear-gradient(125deg, #0f172a 0%, ${previewRep.color} 100%)`, color: '#fff', borderBottom: 'none' }}>
+              <div>
+                <div className="card-title" style={{ color: '#fff' }}><Eye size={16} /> Live Preview — {previewRep.title}</div>
+                <div className="card-sub" style={{ color: 'rgba(241,245,249,0.85)' }}>{previewRows.length} live records from MongoDB Atlas</div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" style={{ color: '#fff' }} onClick={() => setPreviewRep(null)} aria-label="Close preview">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="table-wrap" style={{ flex: 1, overflowY: 'auto' }}>
+              {previewRows.length === 0 ? (
+                <div className="card-pad muted text-sm">No records available in this dataset right now.</div>
+              ) : (
+                <table className="data-table">
+                  <thead><tr>{previewCols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+                  <tbody>
+                    {previewRows.slice(0, 25).map((row, idx) => (
+                      <tr key={idx}>
+                        {previewCols.map((c) => <td key={c} className="text-xs">{String(row[c] ?? '—')}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 flex-wrap" style={{ padding: '12px 16px', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+              <button className="btn btn-outline btn-sm" onClick={() => exportReport(previewRep, 'csv')}><Download size={12} /> Download CSV</button>
+              <button className="btn btn-outline btn-sm" onClick={() => exportReport(previewRep, 'excel')}><FileSpreadsheet size={12} /> Excel</button>
+              <button className="btn btn-primary btn-sm" style={{ background: previewRep.color }} onClick={() => setPreviewRep(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

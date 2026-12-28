@@ -1,12 +1,14 @@
 {
   "name": "ner-smart-logistics",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "AI-Based Smart Logistics and Accessibility Intelligence Platform for North Eastern Region (NER)",
   "scripts": {
     "dev": "node scripts/dev.js",
+    "start": "node backend/server.js",
     "server": "npm --prefix backend start",
     "client": "npm --prefix frontend run dev",
-    "build": "npm --prefix frontend run build",
+    "build": "npm --prefix frontend install --include=dev && npm --prefix frontend run build",
     "seed": "npm --prefix backend run seed"
   },
   "dependencies": {
