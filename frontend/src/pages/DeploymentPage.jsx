@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Terminal,
 } from 'lucide-react';
+import { apiUrl } from '../services/api';
 
 const STACK = [
   { comp: 'Frontend', tech: 'Vercel / AWS S3 + CloudFront', tier: 'Edge CDN', color: '#0284c7', desc: 'Global HTTPS SPA hosting with Brotli compression' },
@@ -149,7 +150,7 @@ export default function DeploymentPage() {
     setHealth((h) => ({ ...h, status: 'checking' }));
     const t0 = performance.now();
     try {
-      const res = await fetch('/api/health');
+      const res = await fetch(apiUrl('/health'));
       const data = await res.json();
       const ms = Math.round(performance.now() - t0);
       setHealth({ status: res.ok && data.status === 'ok' ? 'ok' : 'degraded', latencyMs: ms, timestamp: new Date().toLocaleTimeString() });

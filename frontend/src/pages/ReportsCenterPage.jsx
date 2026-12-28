@@ -18,7 +18,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, apiUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import useLiveRefresh from '../hooks/useLiveRefresh';
 
@@ -148,7 +148,7 @@ export default function ReportsCenterPage() {
   function exportReport(rep, format) {
     if (format === 'geojson') {
       const a = document.createElement('a');
-      a.href = '/api/admin/export/geojson';
+      a.href = apiUrl('/admin/export/geojson');
       a.download = `ner-${rep.key}.geojson`;
       a.click();
       flash(`Downloaded ${rep.title} as GeoJSON.`);

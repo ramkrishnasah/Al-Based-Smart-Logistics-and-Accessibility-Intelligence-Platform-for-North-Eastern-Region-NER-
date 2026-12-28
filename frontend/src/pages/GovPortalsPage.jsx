@@ -9,7 +9,7 @@ import {
   ShieldAlert,
   Warehouse,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, apiUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { BarChart, MultiLineChart } from '../components/Charts';
 
@@ -81,7 +81,7 @@ export default function GovPortalsPage({ initialRoleTab = 'central' }) {
         </div>
 
         <div className="flex gap-2">
-          <a className="btn btn-outline btn-sm" href="/api/admin/export/states-csv" download>
+          <a className="btn btn-outline btn-sm" href={apiUrl('/admin/export/states-csv')} download>
             <Download size={13} /> Export State CSV
           </a>
           <button className="btn btn-outline btn-sm" onClick={() => window.print()}>

@@ -1,5 +1,9 @@
 const TOKEN_KEY = 'ner_logiai_token';
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+export const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+
+export function apiUrl(path) {
+  return `${API_BASE}/api${path.startsWith('/') ? path : `/${path}`}`;
+}
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);

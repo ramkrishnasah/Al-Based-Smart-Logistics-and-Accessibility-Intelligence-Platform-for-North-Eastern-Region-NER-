@@ -21,7 +21,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, apiUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function AdminPage() {
@@ -254,7 +254,7 @@ export default function AdminPage() {
             <button type="button" onClick={() => { load(); pingApi(); }} disabled={pinging} className="btn btn-sm" style={{ background: 'rgba(14,165,233,0.22)', color: '#e0f2fe', border: '1px solid rgba(56,189,248,0.45)', borderRadius: 999 }}>
               <Radio size={13} /> {pinging ? 'Checking…' : 'Refresh Live'}
             </button>
-            <a className="btn btn-sm" style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 999 }} href="/api/admin/export/geojson" download>
+            <a className="btn btn-sm" style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)', borderRadius: 999 }} href={apiUrl('/admin/export/geojson')} download>
               <Download size={13} /> GeoJSON
             </a>
             <button type="button" className="btn btn-sm" style={{ background: '#ffffff', color: '#0f172a', fontWeight: 700, borderRadius: 999 }} onClick={handleReset}>
